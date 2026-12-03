@@ -476,7 +476,10 @@
 
         if (!checkData.ok) {
           if (checkData.yaEnviado) {
-            showAlreadySubmittedScreen(checkData.error);
+            const msgLimpio = checkData.alumno
+              ? `El usuario ${checkData.alumno.username} (${checkData.alumno.apellido} ${checkData.alumno.nombre}) ya envió esta tarea anteriormente`
+              : checkData.error;
+            showAlreadySubmittedScreen(msgLimpio);
           } else {
             showToast(checkData.error || "Usuario no válido.", "error");
           }
@@ -561,7 +564,10 @@
 
         if (!result.ok) {
           if (result.yaEnviado) {
-            showAlreadySubmittedScreen(result.error);
+            const msgLimpio = result.alumno
+              ? `El usuario ${result.alumno.username} (${result.alumno.apellido} ${result.alumno.nombre}) ya envió esta tarea anteriormente`
+              : result.error;
+            showAlreadySubmittedScreen(msgLimpio);
           } else {
             showToast(result.error || "Error al calificar respuestas.", "error");
           }
