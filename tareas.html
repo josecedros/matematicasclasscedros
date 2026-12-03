@@ -199,6 +199,8 @@
 
         <!-- Caja de Abono Directo al Banco Matemático -->
         <div id="bank-reward-box" class="hidden bg-slate-950 border border-amber-500/40 rounded-2xl p-5 sm:p-6 space-y-4 text-center">
+        <!-- Caja de Abono Directo al Banco Matemático (Solo visible si ganaron monedas) -->
+        <div id="bank-reward-box" class="hidden bg-slate-950 border border-amber-500/40 rounded-2xl p-5 sm:p-6 space-y-4 text-center">
           <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center text-2xl mx-auto">
             <i class="fa-solid fa-coins"></i>
           </div>
@@ -209,9 +211,9 @@
             </p>
           </div>
           <div class="pt-1">
-            <a id="btn-go-bank" href="https://josecedros.github.io/banco-matematico/index.html" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm transition shadow-lg shadow-amber-500/20">
+            <a id="btn-go-bank" href="https://josecedros.github.io/banco-matematico/index.html" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2.5 w-full sm:w-auto px-7 py-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm transition shadow-lg shadow-amber-500/25">
               <i class="fa-solid fa-vault"></i>
-              <span>Ir a ver mi saldo en el Banco</span>
+              <span>Ir a mi Cuenta en el Banco Matemático</span>
               <i class="fa-solid fa-arrow-up-right-from-square"></i>
             </a>
           </div>
@@ -570,8 +572,13 @@
         document.getElementById("result-grade-text").textContent = Number(result.calificacion).toFixed(1);
         document.getElementById("result-coins-text").textContent = `+${result.monedasGanadas}`;
 
+        const bankLink = new URL(BANK_URL);
+        if (result.alumno && result.alumno.username) {
+          bankLink.searchParams.set("user", result.alumno.username);
+        }
+        document.getElementById("btn-go-bank").href = bankLink.toString();
+
         if (result.exitoTotal && result.monedasGanadas > 0) {
-          document.getElementById("btn-go-bank").href = BANK_URL;
           if (result.abonoDirectoOk) {
             document.getElementById("reward-banner-title").textContent =
               `¡+${result.monedasGanadas} ${result.monedasGanadas === 1 ? "Moneda Abonada" : "Monedas Abonadas"} a tu Cuenta!`;
