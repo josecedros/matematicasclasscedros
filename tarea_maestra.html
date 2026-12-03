@@ -64,23 +64,11 @@
       <p id="already-submitted-msg" class="text-sm text-slate-300 max-w-md mx-auto">
         Ya has enviado tus respuestas para esta actividad. Solo se permite un ingreso por alumno.
       </p>
-    </section>
-
-    <!-- Banner de Fecha Límite y Cuenta Regresiva -->
-    <section id="deadline-banner" class="hidden bg-slate-900 border border-amber-500/40 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-      <div class="flex items-start gap-3.5">
-        <div id="deadline-icon-box" class="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 text-xl shrink-0 mt-0.5">
-          <i class="fa-solid fa-hourglass-half"></i>
-        </div>
-        <div>
-          <p class="text-xs font-extrabold uppercase tracking-wider text-amber-400">Aviso de Cierre de Plataforma</p>
-          <p id="deadline-notice-text" class="text-xs sm:text-sm text-slate-200 mt-0.5"></p>
-        </div>
-      </div>
-
-      <div id="countdown-box" class="w-full sm:w-auto bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-center shrink-0">
-        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Tiempo restante para registrar</p>
-        <p id="countdown-display" class="text-base sm:text-lg font-black text-emerald-400 font-mono mt-0.5">Calculando...</p>
+      <div class="pt-2">
+        <button type="button" id="btn-try-another-user" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs sm:text-sm font-bold transition cursor-pointer inline-flex items-center gap-2">
+          <i class="fa-solid fa-user-plus"></i>
+          <span>Ingresar con otro usuario</span>
+        </button>
       </div>
     </section>
 
@@ -233,7 +221,7 @@
     // =========================================================================
     // CONFIGURACIÓN ÚNICA (PEGA AQUÍ LA URL DE TU GOOGLE APPS SCRIPT Y TU BANCO)
     // =========================================================================
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz4NkkxJJLZC50B6KTY1vzPapuefN-4IxSqfCV59p1hlyBfvI-_dOlVKRItR2YE-0yPPA/exec";
+    const APPS_SCRIPT_URL = "PEGA_AQUI_LA_URL_DE_TU_GOOGLE_APPS_SCRIPT";
     const BANK_URL = "https://gemini.google.com/share/d/1VZVgQzddc0JsHHT6MwaFpQcyDxkFKEm5?usp=sharing";
     const TAREA_POR_DEFECTO = "OPCOMBIV";
 
@@ -299,6 +287,14 @@
       statusPill.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Intento Completado</span>';
     }
 
+    document.getElementById("btn-try-another-user").addEventListener("click", () => {
+      document.getElementById("already-submitted-screen").classList.add("hidden");
+      document.getElementById("input-banco-usuario").value = "";
+      if (enforceDeadlineState()) {
+        document.getElementById("step-register").classList.remove("hidden");
+      }
+    });
+
     // ==========================================
     // CARGA DE CONFIGURACIÓN DESDE GOOGLE SHEETS
     // ==========================================
@@ -325,13 +321,6 @@
         document.getElementById("task-title-header").textContent = taskConfig.titulo;
         document.getElementById("task-subtitle-header").textContent = `Hoja de Registro • ${taskConfig.totalEjercicios} Ejercicios • 1 Intento Único`;
         document.getElementById("answers-heading").textContent = `Captura tus ${taskConfig.totalEjercicios} Resultados`;
-
-        // Revisar si este navegador ya envió esta tarea
-        const localSaved = localStorage.getItem(getLocalSubmissionKey(taskConfig.id));
-        if (localSaved) {
-          showAlreadySubmittedScreen(localSaved);
-          return;
-        }
 
         renderExerciseInputs(taskConfig.totalEjercicios);
         document.getElementById("loading-screen").classList.add("hidden");
@@ -478,7 +467,6 @@
 
         if (!checkData.ok) {
           if (checkData.yaEnviado) {
-            localStorage.setItem(getLocalSubmissionKey(taskConfig.id), checkData.error);
             showAlreadySubmittedScreen(checkData.error);
             return;
           }
@@ -545,7 +533,6 @@
             isSubmissionLocked = true;
             enforceDeadlineState();
           } else if (result.yaEnviado) {
-            localStorage.setItem(getLocalSubmissionKey(taskConfig.id), result.error);
             showAlreadySubmittedScreen(result.error);
             return;
           }
@@ -554,12 +541,6 @@
           submitBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i><span>Enviar y Calificar Respuestas (Intento Único)</span>';
           return;
         }
-
-        // Bloquear este dispositivo para que no pueda repetir la misma tarea
-        localStorage.setItem(
-          getLocalSubmissionKey(taskConfig.id),
-          `Ya registraste esta tarea con el usuario ${studentData.username} (${studentData.apellido} ${studentData.nombre}) y obtuviste ${result.aciertos}/${result.total} aciertos.`
-        );
 
         // Mostrar resultados devueltos por el servidor
         document.getElementById("result-student-info").textContent = `${studentData.apellido} ${studentData.nombre} (${studentData.username}) • Grupo ${studentData.group}`;
