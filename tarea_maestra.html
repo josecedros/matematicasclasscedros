@@ -242,4 +242,401 @@
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyTdadx21TOsZ6dFdzWA0ibhJfO4bIA62OQ1P4Nbf2nJtMZ7T4xnAN3wUgET4LqdebAzQ/exec";
     const BANK_URL = "https://gemini.google.com/share/d/1VZVgQzddc0JsHHT6MwaFpQcyDxkFKEm5?usp=sharing";
     const TAREA_POR_DEFECTO = "OPCOMBIV";
-// ... existing code ... -->
+
+    let taskConfig = null;
+    let verifiedStudent = null;
+    let isSubmissionLocked = false;
+
+    function getActiveTaskId() {
+      const params = new URLSearchParams(window.location.search);
+      const t = params.get("tarea") || params.get("task") || TAREA_POR_DEFECTO;
+      return String(t).trim().toUpperCase();
+    }
+
+    function showToast(msg, type = "success") {
+      const toast = document.getElementById("toast");
+      toast.textContent = msg;
+      toast.className = `fixed bottom-5 right-5 z-50 px-5 py-3.5 rounded-xl font-bold text-xs sm:text-sm shadow-2xl border transition-all max-w-sm ${
+        type === "error"
+          ? "bg-rose-950 border-rose-500 text-rose-200"
+          : "bg-emerald-950 border-emerald-500 text-emerald-200"
+      }`;
+      toast.classList.remove("hidden");
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => toast.classList.add("hidden"), 4500);
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = String(text ?? "");
+      return div.innerHTML;
+    }
+
+    function parseStudentNumber(rawInput) {
+      if (typeof rawInput !== "string") return null;
+      const cleaned = rawInput.replace(/\s+/g, "").replace(",", ".");
+      if (!/^[+-]?\d+(\.\d+)?$/.test(cleaned)) return null;
+      const num = Number(cleaned);
+      return Number.isNaN(num) ? null : num;
+    }
+
+    function copyTextFallback(text) {
+      const tempInput = document.createElement("textarea");
+      tempInput.value = text;
+      tempInput.style.position = "fixed";
+      tempInput.style.opacity = "0";
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try {
+        document.execCommand("copy");
+      } catch (err) {
+        console.warn("No se pudo copiar automáticamente", err);
+      }
+      document.body.removeChild(tempInput);
+    }
+
+    function showErrorScreen(message) {
+      document.getElementById("loading-screen").classList.add("hidden");
+      document.getElementById("step-register").classList.add("hidden");
+      document.getElementById("step-answers").classList.add("hidden");
+      document.getElementById("error-screen-msg").textContent = message;
+      document.getElementById("error-screen").classList.remove("hidden");
+
+      const statusPill = document.getElementById("status-pill");
+      statusPill.className = "px-3 py-1.5 rounded-full text-xs font-extrabold bg-rose-950/80 border border-rose-500/40 text-rose-300 flex items-center gap-2";
+      statusPill.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-400"></span><span>Sin Conexión</span>';
+    }
+
+    function showAlreadySubmittedScreen(message) {
+      document.getElementById("loading-screen").classList.add("hidden");
+      document.getElementById("step-register").classList.add("hidden");
+      document.getElementById("step-answers").classList.add("hidden");
+      document.getElementById("already-submitted-msg").textContent = message;
+      document.getElementById("already-submitted-screen").classList.remove("hidden");
+
+      const statusPill = document.getElementById("status-pill");
+      statusPill.className = "px-3 py-1.5 rounded-full text-xs font-extrabold bg-amber-950/80 border border-amber-500/40 text-amber-300 flex items-center gap-2";
+      statusPill.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Intento Completado</span>';
+    }
+
+    function enforceDeadlineState() {
+      if (!taskConfig || !taskConfig.fechaLimiteISO) return true;
+      const deadlineMs = new Date(taskConfig.fechaLimiteISO).getTime();
+      if (isNaN(deadlineMs)) return true;
+
+      const diff = deadlineMs - Date.now();
+      const countdownEl = document.getElementById("countdown-display");
+      const statusPill = document.getElementById("status-pill");
+      const banner = document.getElementById("deadline-banner");
+      const iconBox = document.getElementById("deadline-icon-box");
+
+      if (diff <= 0) {
+        isSubmissionLocked = true;
+        countdownEl.textContent = "00h 00m 00s (Cerrado)";
+        countdownEl.className = "text-base sm:text-lg font-black text-rose-400 font-mono mt-0.5";
+
+        statusPill.className = "px-3 py-1.5 rounded-full text-xs font-extrabold bg-rose-950/80 border border-rose-500/40 text-rose-300 flex items-center gap-2";
+        statusPill.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-400"></span><span>Registro Cerrado</span>';
+
+        banner.className = "bg-slate-900 border border-rose-500/40 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4";
+        iconBox.className = "w-11 h-11 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400 text-xl shrink-0 mt-0.5";
+
+        if (
+          document.getElementById("step-results").classList.contains("hidden") &&
+          document.getElementById("already-submitted-screen").classList.contains("hidden")
+        ) {
+          document.getElementById("step-register").classList.add("hidden");
+          document.getElementById("step-answers").classList.add("hidden");
+          document.getElementById("closed-screen-msg").innerHTML =
+            `El periodo de registro para <strong>${escapeHtml(taskConfig.titulo)}</strong> cerró el <strong>${escapeHtml(taskConfig.textoFechaLimite || "tiempo establecido")}</strong>.`;
+          document.getElementById("closed-screen").classList.remove("hidden");
+        }
+        return false;
+      }
+
+      const totalSeconds = Math.floor(diff / 1000);
+      const totalHours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+
+      if (totalHours >= 24) {
+        const days = Math.floor(totalHours / 24);
+        const remHours = totalHours % 24;
+        countdownEl.textContent = `${days}d ${pad(remHours)}h ${pad(minutes)}m ${pad(seconds)}s`;
+      } else {
+        countdownEl.textContent = `${pad(totalHours)}h ${pad(minutes)}m ${pad(seconds)}s`;
+      }
+      return true;
+    }
+
+    function renderExerciseInputs(totalExercises) {
+      const grid = document.getElementById("exercises-grid");
+      const items = [];
+      for (let num = 1; num <= totalExercises; num++) {
+        items.push(`
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between gap-3 focus-within:border-amber-500/70 transition">
+            <label for="ans-${num}" class="flex items-center gap-2.5 cursor-pointer select-none">
+              <span class="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 text-amber-400 font-black text-xs flex items-center justify-center shrink-0">
+                #${num}
+              </span>
+              <span class="text-sm font-bold text-slate-200">Ejercicio ${num}</span>
+            </label>
+            <input
+              type="text"
+              id="ans-${num}"
+              inputmode="text"
+              required
+              autocomplete="off"
+              placeholder="Ej. +4 o -4"
+              class="w-32 sm:w-36 px-3.5 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-right font-mono font-extrabold text-base text-white focus:border-amber-500 focus:outline-none"
+            >
+          </div>
+        `);
+      }
+      grid.innerHTML = items.join("");
+    }
+
+    async function initApp() {
+      const taskId = getActiveTaskId();
+      const params = new URLSearchParams(window.location.search);
+      const scriptUrl = (params.get("script") || APPS_SCRIPT_URL || "").trim();
+
+      if (!scriptUrl || scriptUrl.includes("PEGA_AQUI")) {
+        showErrorScreen("Falta configurar la URL de Google Apps Script en el código.");
+        return;
+      }
+
+      try {
+        const url = `${scriptUrl}?tarea=${encodeURIComponent(taskId)}`;
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (!data.ok) {
+          showErrorScreen(data.error || "No se encontró la configuración de esta tarea.");
+          return;
+        }
+
+        taskConfig = data;
+        document.title = data.titulo;
+        document.getElementById("task-title-header").textContent = data.titulo;
+        document.getElementById("task-subtitle-header").textContent = `Hoja de Registro • ${data.totalEjercicios} Ejercicios • 1 Intento Único`;
+        document.getElementById("answers-heading").textContent = `Captura tus ${data.totalEjercicios} Resultados`;
+
+        const statusPill = document.getElementById("status-pill");
+        statusPill.className = "px-3 py-1.5 rounded-full text-xs font-extrabold bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 flex items-center gap-2";
+        statusPill.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>Recepción Abierta</span>';
+
+        if (data.fechaLimiteISO) {
+          document.getElementById("deadline-notice-text").innerHTML =
+            `Esta aplicación dejará de registrar alumnos y respuestas después de las <strong class="text-white">${escapeHtml(data.textoFechaLimite || data.fechaLimiteISO)}</strong>.`;
+          document.getElementById("deadline-banner").classList.remove("hidden");
+        }
+
+        renderExerciseInputs(data.totalEjercicios);
+        document.getElementById("loading-screen").classList.add("hidden");
+
+        if (enforceDeadlineState()) {
+          document.getElementById("step-register").classList.remove("hidden");
+        }
+        setInterval(enforceDeadlineState, 1000);
+      } catch (err) {
+        console.error("Error cargando tarea:", err);
+        showErrorScreen("Error de red al conectar con el servidor de tareas. Verifica tu conexión o recarga la página.");
+      }
+    }
+
+    // =========================================================================
+    // PASO 1: VERIFICAR USUARIO EN EL BANCO MATEMÁTICO Y QUE NO TENGA INTENTO PREVIO
+    // =========================================================================
+    document.getElementById("form-student-register").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!enforceDeadlineState() || isSubmissionLocked || !taskConfig) {
+        showToast("El tiempo límite de registro ha terminado.", "error");
+        return;
+      }
+
+      const rawUsuario = document.getElementById("input-banco-usuario").value.trim().toLowerCase();
+      if (!rawUsuario) {
+        showToast("Escribe tu usuario del Banco Matemático.", "error");
+        return;
+      }
+
+      const btn = document.getElementById("btn-verify-student");
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Verificando usuario en Banco...</span>';
+
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const scriptUrl = (params.get("script") || APPS_SCRIPT_URL || "").trim();
+        const checkUrl = `${scriptUrl}?tarea=${encodeURIComponent(taskConfig.id)}&usuario=${encodeURIComponent(rawUsuario)}`;
+
+        const res = await fetch(checkUrl);
+        const checkData = await res.json();
+
+        if (!checkData.ok) {
+          if (checkData.yaEnviado) {
+            showAlreadySubmittedScreen(checkData.error);
+          } else {
+            showToast(checkData.error || "Usuario no válido.", "error");
+          }
+          return;
+        }
+
+        verifiedStudent = checkData.alumno;
+        document.getElementById("summary-student-username").textContent = verifiedStudent.username;
+        document.getElementById("summary-student-name").textContent = `${verifiedStudent.apellido} ${verifiedStudent.nombre}`;
+        document.getElementById("summary-student-group").textContent = verifiedStudent.group ? `Grupo ${verifiedStudent.group}` : "Sin grupo";
+        document.getElementById("summary-student-house").textContent = verifiedStudent.house ? `CASA ${verifiedStudent.house}` : "";
+
+        document.getElementById("step-register").classList.add("hidden");
+        document.getElementById("step-answers").classList.remove("hidden");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        showToast(`¡Hola ${verifiedStudent.nombre}! Usuario verificado.`, "success");
+      } catch (err) {
+        console.error("Error verificando usuario:", err);
+        showToast("No se pudo verificar el usuario. Revisa tu conexión.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>Verificar Usuario y Continuar</span><i class="fa-solid fa-arrow-right"></i>';
+      }
+    });
+
+    // Botón para permitir ingresar con otro usuario en la misma computadora
+    document.getElementById("btn-try-another-user").addEventListener("click", () => {
+      verifiedStudent = null;
+      document.getElementById("input-banco-usuario").value = "";
+      document.getElementById("already-submitted-screen").classList.add("hidden");
+      if (enforceDeadlineState()) {
+        document.getElementById("step-register").classList.remove("hidden");
+        const statusPill = document.getElementById("status-pill");
+        statusPill.className = "px-3 py-1.5 rounded-full text-xs font-extrabold bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 flex items-center gap-2";
+        statusPill.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>Recepción Abierta</span>';
+      }
+    });
+
+    // =========================================================================
+    // PASO 2: ENVÍO Y CALIFICACIÓN EN EL SERVIDOR
+    // =========================================================================
+    document.getElementById("form-answers").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!enforceDeadlineState() || isSubmissionLocked || !verifiedStudent || !taskConfig) {
+        showToast("No es posible enviar las respuestas en este momento.", "error");
+        return;
+      }
+
+      const respuestas = [];
+      for (let i = 1; i <= taskConfig.totalEjercicios; i++) {
+        const inputEl = document.getElementById(`ans-${i}`);
+        const rawVal = inputEl.value.trim();
+        const parsedVal = parseStudentNumber(rawVal);
+
+        if (parsedVal === null) {
+          inputEl.focus();
+          showToast(`Revisa el Ejercicio #${i}: ingresa un número válido.`, "error");
+          return;
+        }
+        respuestas.push({ texto: rawVal, valor: parsedVal });
+      }
+
+      const submitBtn = document.getElementById("btn-submit-answers");
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Calificando y registrando intento único...</span>';
+
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const scriptUrl = (params.get("script") || APPS_SCRIPT_URL || "").trim();
+
+        const res = await fetch(scriptUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            taskId: taskConfig.id,
+            usuario: verifiedStudent.username,
+            respuestas: respuestas
+          })
+        });
+
+        const result = await res.json();
+
+        if (!result.ok) {
+          if (result.yaEnviado) {
+            showAlreadySubmittedScreen(result.error);
+          } else {
+            showToast(result.error || "Error al calificar respuestas.", "error");
+          }
+          return;
+        }
+
+        // Mostrar resultados
+        document.getElementById("result-student-info").textContent =
+          `${result.alumno.apellido} ${result.alumno.nombre} (${result.alumno.username}) • Grupo ${result.alumno.group}`;
+        document.getElementById("result-score-text").textContent = `${result.aciertos} / ${result.total}`;
+        document.getElementById("result-grade-text").textContent = Number(result.calificacion).toFixed(1);
+        document.getElementById("result-coins-text").textContent = `+${result.monedasGanadas}`;
+
+        if (result.exitoTotal && result.codigoBanco) {
+          document.getElementById("reward-banner-title").innerHTML =
+            `<i class="fa-solid fa-coins mr-1"></i> ¡Tarea Resuelta con Éxito! Recompensa: ${result.monedasGanadas} Monedas`;
+          document.getElementById("victory-code-output").value = result.codigoBanco;
+
+          const bankLink = new URL(BANK_URL);
+          bankLink.searchParams.set("code", result.codigoBanco);
+          document.getElementById("btn-go-bank").href = bankLink.toString();
+          document.getElementById("bank-reward-box").classList.remove("hidden");
+        } else {
+          document.getElementById("bank-reward-box").classList.add("hidden");
+        }
+
+        document.getElementById("results-breakdown-grid").innerHTML = (result.revision || [])
+          .map((item) => `
+            <div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl border ${
+              item.esCorrecta
+                ? "bg-emerald-950/30 border-emerald-500/30 text-emerald-200"
+                : "bg-rose-950/30 border-rose-500/30 text-rose-200"
+            } text-xs">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid ${item.esCorrecta ? "fa-circle-check text-emerald-400" : "fa-circle-xmark text-rose-400"}"></i>
+                <span class="font-bold">Ejercicio ${item.num}</span>
+              </div>
+              <div class="font-mono">
+                <span>Tu resp: <strong>${escapeHtml(item.textoAlumno)}</strong></span>
+                ${!item.esCorrecta ? `<span class="ml-2 text-slate-400">| Correcta: <strong class="text-white">${escapeHtml(item.correcta)}</strong></span>` : ""}
+              </div>
+            </div>
+          `)
+          .join("");
+
+        document.getElementById("step-answers").classList.add("hidden");
+        document.getElementById("step-results").classList.remove("hidden");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        showToast("¡Intento único registrado y calificado!", "success");
+      } catch (err) {
+        console.error("Error enviando respuestas:", err);
+        showToast("Error de conexión al enviar tus respuestas. Intenta de nuevo.", "error");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i><span>Enviar y Calificar Respuestas (Intento Único)</span>';
+      }
+    });
+
+    document.getElementById("btn-toggle-victory-code").addEventListener("click", () => {
+      const codeInput = document.getElementById("victory-code-output");
+      const icon = document.querySelector("#btn-toggle-victory-code i");
+      const isHidden = codeInput.type === "password";
+      codeInput.type = isHidden ? "text" : "password";
+      codeInput.classList.toggle("tracking-widest", !isHidden);
+      icon.className = isHidden ? "fa-solid fa-eye-slash" : "fa-solid fa-eye";
+    });
+
+    document.getElementById("btn-copy-victory").addEventListener("click", () => {
+      const code = document.getElementById("victory-code-output").value;
+      copyTextFallback(code);
+      showToast("Código copiado. Pégalo en tu Banco Matemático.", "success");
+    });
+
+    // Arrancar aplicación
+    initApp();
+  </script>
+</body>
+</html>
