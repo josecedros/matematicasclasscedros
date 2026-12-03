@@ -447,7 +447,7 @@
 
         if (data.fechaLimiteISO) {
           document.getElementById("deadline-notice-text").innerHTML =
-            `Esta aplicación dejará de registrar alumnos y respuestas después de las <strong class="text-white">${escapeHtml(data.textoFechaLimite || data.fechaLimiteISO)}</strong>.`;
+            `Esta aplicación dejará de registrar alumnos y respuestas después de: <strong class="text-white">${escapeHtml(data.textoFechaLimite || data.fechaLimiteISO)}</strong>.`;
           document.getElementById("deadline-banner").classList.remove("hidden");
         }
 
