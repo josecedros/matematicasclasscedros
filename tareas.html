@@ -151,7 +151,7 @@
           <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-400">Paso 2 de 2</span>
           <h2 id="answers-heading" class="text-lg sm:text-xl font-black text-white mt-0.5">Captura tus Resultados</h2>
           <p class="text-xs sm:text-sm text-slate-400 mt-1">
-            Escribe el número obtenido en cada ejercicio. En resultados positivos puedes escribirlo con signo <code class="text-amber-300 font-mono">+</code> o sin signo (ej. <code class="text-emerald-300 font-mono">+4</code> o <code class="text-emerald-300 font-mono">4</code>); en negativos incluye el signo <code class="text-rose-300 font-mono">-</code>.
+            Escribe el número, signo (<code class="text-amber-300 font-mono">&lt;</code>, <code class="text-amber-300 font-mono">&gt;</code>, <code class="text-amber-300 font-mono">=</code>) o letra de inciso (<code class="text-amber-300 font-mono">A, B, C, D</code>) de cada ejercicio. En positivos puedes poner signo <code class="text-amber-300 font-mono">+</code> o sin signo; en negativos incluye el signo <code class="text-rose-300 font-mono">-</code>.
           </p>
         </div>
 
@@ -235,7 +235,7 @@
 
   <script>
     // =========================================================================
-    // CONFIGURACIÓN ÚNICA: URL DE TU GOOGLE APPS SCRIPT
+    // CONFIGURACIÓN ÚNICA: URL DE TU GOOGLE APPS SCRIPT Y BANCO MATEMÁTICO
     // =========================================================================
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz-wqvcCoYg_JX4eyzGT94zlCvJ2gPyPP6Dp1k1aWZ6NodvZA1xeedUkAwjfKF4tDG_lA/exec";
     const BANK_URL = "https://josecedros.github.io/banco-matematico/index.html";
@@ -270,12 +270,32 @@
       return div.innerHTML;
     }
 
-    function parseStudentNumber(rawInput) {
+    function parseStudentResponse(rawInput) {
       if (typeof rawInput !== "string") return null;
-      const cleaned = rawInput.replace(/\s+/g, "").replace(",", ".");
-      if (!/^[+-]?\d+(\.\d+)?$/.test(cleaned)) return null;
-      const num = Number(cleaned);
-      return Number.isNaN(num) ? null : num;
+      const cleaned = rawInput.replace(/\s+/g, "").replace(/\)+$/, "");
+      if (!cleaned) return null;
+
+      // Permite signos de comparación (<, >, =, <=, >=, !=, <>)
+      if (/^(<=|>=|!=|<>|<|>|=)$/.test(cleaned)) {
+        return { texto: cleaned, valor: cleaned };
+      }
+
+      // Permite letras de incisos (A-Z, a-z)
+      if (/^[a-zA-Z]$/.test(cleaned)) {
+        const letter = cleaned.toUpperCase();
+        return { texto: letter, valor: letter };
+      }
+
+      // Permite números enteros o decimales con signo opcional (+ o -)
+      const numericCleaned = cleaned.replace(",", ".");
+      if (/^[+-]?\d+(\.\d+)?$/.test(numericCleaned)) {
+        const num = Number(numericCleaned);
+        if (!Number.isNaN(num)) {
+          return { texto: cleaned, valor: num };
+        }
+      }
+
+      return null;
     }
 
     function copyTextFallback(text) {
@@ -386,7 +406,7 @@
               inputmode="text"
               required
               autocomplete="off"
-              placeholder="Ej. +4 o -4"
+              placeholder="Ej. +4, < o A"
               class="w-32 sm:w-36 px-3.5 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-right font-mono font-extrabold text-base text-white focus:border-amber-500 focus:outline-none"
             >
           </div>
@@ -523,14 +543,14 @@
       for (let i = 1; i <= taskConfig.totalEjercicios; i++) {
         const inputEl = document.getElementById(`ans-${i}`);
         const rawVal = inputEl.value.trim();
-        const parsedVal = parseStudentNumber(rawVal);
+        const parsedObj = parseStudentResponse(rawVal);
 
-        if (parsedVal === null) {
+        if (parsedObj === null) {
           inputEl.focus();
-          showToast(`Revisa el Ejercicio #${i}: ingresa un número válido.`, "error");
+          showToast(`Revisa el Ejercicio #${i}: ingresa un número, signo (<, >, =) o inciso (A-Z).`, "error");
           return;
         }
-        respuestas.push({ texto: rawVal, valor: parsedVal });
+        respuestas.push(parsedObj);
       }
 
       const submitBtn = document.getElementById("btn-submit-answers");
