@@ -576,15 +576,16 @@
         }
         document.getElementById("btn-go-bank").href = bankLink.toString();
 
-        if (result.exitoTotal && result.monedasGanadas > 0) {
+        const monedas = Number(result.monedasGanadas) || 0;
+        if (monedas > 0) {
           if (result.abonoDirectoOk) {
             document.getElementById("reward-banner-title").textContent =
-              `¡+${result.monedasGanadas} ${result.monedasGanadas === 1 ? "Moneda Abonada" : "Monedas Abonadas"} a tu Cuenta!`;
+              `¡+${monedas} ${monedas === 1 ? "Moneda Abonada" : "Monedas Abonadas"} a tu Cuenta!`;
             document.getElementById("reward-banner-subtitle").innerHTML =
               `Se depositaron automáticamente en la cuenta <strong class="text-amber-300 font-mono">${escapeHtml(result.alumno.username)}</strong> del Banco Matemático. Ya puedes entrar a tu bóveda para ver tu nuevo saldo.`;
           } else {
             document.getElementById("reward-banner-title").textContent =
-              `¡Tarea Resuelta con Éxito! (+${result.monedasGanadas} Monedas)`;
+              `¡Tarea Resuelta con Éxito! (+${monedas} Monedas)`;
             document.getElementById("reward-banner-subtitle").textContent =
               `Tu calificación quedó guardada, pero hubo un detalle de red al abonar automáticamente (${result.errorAbono || "revisa con tu profesor"}).`;
           }
