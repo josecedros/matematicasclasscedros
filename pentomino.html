@@ -536,6 +536,20 @@
           <div id="teacher-house-stats" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
         </div>
 
+        <!-- Control de Bloqueo de Reto por Grupo -->
+        <div class="bg-slate-950/75 border border-slate-800 rounded-2xl p-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
+                <span>🚦</span> Control de Acceso al Reto Oficial por Grupo
+              </h4>
+              <p class="text-[11px] text-slate-400">Bloquea o habilita en tiempo real el ingreso al Reto para cada grupo (Modo Práctica sigue disponible).</p>
+            </div>
+            <span id="group-locks-sync-badge" class="text-[11px] font-semibold text-emerald-400">✓ Sincronizado</span>
+          </div>
+          <div id="teacher-group-locks-container" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+
         <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Filtrar por Casa</label>
@@ -641,6 +655,8 @@
     const LOCAL_RESULTS_KEY = 'pentomino_reto_banco_v1';
     const LOCAL_ACTIVE_USER_KEY = 'pentomino_bank_username_v1';
     const LOCAL_ACTIVE_SESSION_KEY = 'pentomino_active_session_banco_v1';
+    const LOCAL_GROUP_LOCKS_KEY = 'pentomino_group_locks_v1';
+    const AVAILABLE_GROUPS = ['7A', '7B', '7C'];
     const TEACHER_PIN = '1234';
     const HOUSE_COIN_PRIZES = [1500, 1000, 750, 0];
 
@@ -691,9 +707,22 @@
           onSnapshot(resultsCol, (snapshot) => {
             const cloudDocs = [];
             snapshot.forEach((docSnap) => {
+              if (docSnap.id === '__config_group_locks__') {
+                const data = docSnap.data() || {};
+                applyGroupLocksUpdate(data.lockedGroups || {});
+                return;
+              }
               cloudDocs.push({ _docId: docSnap.id, ...docSnap.data() });
             });
             mergeCloudAndLocalResults(cloudDocs);
+          });
+
+          const groupLocksDoc = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', '__config_group_locks__');
+          onSnapshot(groupLocksDoc, (docSnap) => {
+            if (docSnap.exists()) {
+              const data = docSnap.data() || {};
+              applyGroupLocksUpdate(data.lockedGroups || {});
+            }
           });
 
           return true;
@@ -704,6 +733,128 @@
       })();
 
       return cloudReadyPromise;
+    }
+
+    function getGroupLocks() {
+      const defaults = { '7A': false, '7B': false, '7C': false };
+      try {
+        const raw = localStorage.getItem(LOCAL_GROUP_LOCKS_KEY) || sessionStorage.getItem(LOCAL_GROUP_LOCKS_KEY);
+        if (!raw) return defaults;
+        const parsed = JSON.parse(raw);
+        return {
+          '7A': Boolean(parsed['7A']),
+          '7B': Boolean(parsed['7B']),
+          '7C': Boolean(parsed['7C'])
+        };
+      } catch {
+        return defaults;
+      }
+    }
+
+    function saveLocalGroupLocks(locksObj) {
+      const normalized = {
+        '7A': Boolean(locksObj && locksObj['7A']),
+        '7B': Boolean(locksObj && locksObj['7B']),
+        '7C': Boolean(locksObj && locksObj['7C'])
+      };
+      const serialized = JSON.stringify(normalized);
+      try { localStorage.setItem(LOCAL_GROUP_LOCKS_KEY, serialized); } catch {}
+      try { sessionStorage.setItem(LOCAL_GROUP_LOCKS_KEY, serialized); } catch {}
+      return normalized;
+    }
+
+    function applyGroupLocksUpdate(incomingLocks) {
+      const normalized = saveLocalGroupLocks(incomingLocks);
+      if (typeof state !== 'undefined') {
+        updateChallengeTabAppearance();
+        if (isCurrentStudentGroupLocked()) {
+          const confirmModal = document.getElementById('challenge-confirm-modal');
+          if (confirmModal && !confirmModal.classList.contains('hidden')) {
+            confirmModal.classList.add('hidden');
+            confirmModal.classList.remove('flex');
+            showToast(`El profesor bloqueó el Reto Oficial para el grupo ${normalizeGroupName(state.student.group)}.`, '🔒');
+          }
+        }
+      }
+      const dashModal = document.getElementById('teacher-dashboard-modal');
+      if (dashModal && !dashModal.classList.contains('hidden')) {
+        renderTeacherGroupLocks();
+      }
+      return normalized;
+    }
+
+    async function fetchGroupLocksFromCloud() {
+      const ready = await ensureFirebaseReady();
+      if (ready && db) {
+        try {
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', '__config_group_locks__');
+          let snap;
+          try {
+            snap = await getDocFromServer(docRef);
+          } catch (_) {
+            snap = await getDoc(docRef);
+          }
+          if (snap.exists()) {
+            const data = snap.data() || {};
+            return applyGroupLocksUpdate(data.lockedGroups || {});
+          }
+        } catch (err) {
+          console.warn('Error leyendo bloqueos de grupo:', err);
+        }
+      }
+      return getGroupLocks();
+    }
+
+    async function toggleGroupChallengeLock(groupCode) {
+      const cleanGroup = normalizeGroupName(groupCode);
+      const current = getGroupLocks();
+      const nextLocks = {
+        ...current,
+        [cleanGroup]: !current[cleanGroup]
+      };
+      applyGroupLocksUpdate(nextLocks);
+
+      const syncBadge = document.getElementById('group-locks-sync-badge');
+      if (syncBadge) {
+        syncBadge.textContent = '⏳ Guardando...';
+        syncBadge.className = 'text-[11px] font-semibold text-amber-300';
+      }
+
+      const ready = await ensureFirebaseReady();
+      if (ready && db) {
+        try {
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', '__config_group_locks__');
+          await setDoc(docRef, {
+            lockedGroups: nextLocks,
+            updatedAt: Date.now()
+          }, { merge: true });
+          if (syncBadge) {
+            syncBadge.textContent = '✓ Sincronizado en la nube';
+            syncBadge.className = 'text-[11px] font-semibold text-emerald-400';
+          }
+        } catch (err) {
+          console.warn('Error guardando bloqueo de grupo en Firestore:', err);
+          if (syncBadge) {
+            syncBadge.textContent = '⚠️ Guardado local (sin conexión)';
+            syncBadge.className = 'text-[11px] font-semibold text-amber-400';
+          }
+        }
+      }
+
+      const isNowLocked = nextLocks[cleanGroup];
+      showToast(
+        isNowLocked
+          ? `Reto Oficial BLOQUEADO para el grupo ${cleanGroup}`
+          : `Reto Oficial HABILITADO para el grupo ${cleanGroup}`,
+        isNowLocked ? '🔒' : '🟢'
+      );
+    }
+
+    function isCurrentStudentGroupLocked() {
+      if (!state.student || state.student.isTeacherPreview) return false;
+      const grp = normalizeGroupName(state.student.group);
+      const locks = getGroupLocks();
+      return Boolean(locks[grp]);
     }
 
     function getLocalResults() {
@@ -760,7 +911,7 @@
     function mergeCloudAndLocalResults(cloudDocs) {
       const cloudMap = new Map();
       for (const item of cloudDocs) {
-        if (item && item.studentKey) {
+        if (item && item.studentKey && item.studentKey !== '__config_group_locks__' && item._docId !== '__config_group_locks__') {
           cloudMap.set(item.studentKey.toLowerCase(), item);
         }
       }
@@ -922,7 +1073,7 @@
       if (ready && db) {
         try {
           for (const item of existing) {
-            if (item.studentKey) {
+            if (item.studentKey && item.studentKey !== '__config_group_locks__') {
               await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', item.studentKey));
             }
           }
@@ -1082,6 +1233,11 @@
         tabIcon.textContent = '🔒';
         tabLabel.textContent = `RETO COMPLETADO (${state.challengeFinalTimeFormatted})`;
         tabChallenge.className = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 cursor-not-allowed opacity-90';
+      } else if (isCurrentStudentGroupLocked() && state.mode !== 'challenge') {
+        const grp = normalizeGroupName(state.student.group);
+        tabIcon.textContent = '🔒';
+        tabLabel.textContent = `RETO BLOQUEADO (${grp})`;
+        tabChallenge.className = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 bg-rose-950/60 text-rose-300 border border-rose-500/40 cursor-not-allowed opacity-85';
       } else {
         tabIcon.textContent = '🏆';
         tabLabel.textContent = 'RETO (3×5 → 4×5 → 3×10)';
@@ -1404,6 +1560,7 @@
           house: normalizeHouseName(bankData.house)
         };
 
+        await fetchGroupLocksFromCloud();
         const cloudRecord = await fetchPentominoResultFromCloud(rawUser);
         const localSnap = loadSavedSessionSnapshot();
 
@@ -1508,6 +1665,13 @@
 
       if (newMode === 'challenge' && state.challengeLockedCompleted) {
         showToast(`Ya completaste tu intento único del Reto (${state.challengeFinalTimeFormatted}). Solo queda libre Práctica.`, '🔒');
+        return;
+      }
+
+      if (newMode === 'challenge' && isCurrentStudentGroupLocked()) {
+        const grp = normalizeGroupName(state.student.group);
+        updateChallengeTabAppearance();
+        showToast(`El profesor ha bloqueado el Reto Oficial para el grupo ${grp}. Solo está disponible Modo Práctica.`, '🔒');
         return;
       }
 
@@ -1622,6 +1786,13 @@
       if (state.mode === 'challenge') return;
 
       if (state.student && !state.student.isTeacherPreview) {
+        await fetchGroupLocksFromCloud();
+        if (isCurrentStudentGroupLocked()) {
+          const grp = normalizeGroupName(state.student.group);
+          updateChallengeTabAppearance();
+          showToast(`El profesor ha bloqueado el acceso al Reto Oficial para el grupo ${grp}.`, '🔒');
+          return;
+        }
         const existingRec = await fetchPentominoResultFromCloud(state.student.username);
         if (existingRec && existingRec.status === 'COMPLETADO') {
           state.challengeLockedCompleted = true;
@@ -1675,6 +1846,13 @@
       modal.classList.remove('flex');
 
       if (state.student && !state.student.isTeacherPreview) {
+        await fetchGroupLocksFromCloud();
+        if (isCurrentStudentGroupLocked()) {
+          const grp = normalizeGroupName(state.student.group);
+          updateChallengeTabAppearance();
+          showToast(`El profesor bloqueó el acceso al Reto Oficial para el grupo ${grp}.`, '🔒');
+          return;
+        }
         const existingRec = await fetchPentominoResultFromCloud(state.student.username);
         if (existingRec && (existingRec.status === 'COMPLETADO' || existingRec.status === 'EN CURSO')) {
           if (existingRec.status === 'COMPLETADO') {
@@ -2536,11 +2714,49 @@
       }
     });
 
+    function renderTeacherGroupLocks() {
+      const container = document.getElementById('teacher-group-locks-container');
+      if (!container) return;
+      const locks = getGroupLocks();
+      container.innerHTML = '';
+
+      for (const grp of AVAILABLE_GROUPS) {
+        const isLocked = Boolean(locks[grp]);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isLocked
+          ? 'w-full px-3.5 py-2.5 rounded-xl bg-rose-950/75 hover:bg-rose-900/80 border-2 border-rose-500/70 text-left flex items-center justify-between transition shadow'
+          : 'w-full px-3.5 py-2.5 rounded-xl bg-emerald-950/45 hover:bg-emerald-900/55 border-2 border-emerald-500/50 text-left flex items-center justify-between transition shadow';
+
+        btn.innerHTML = `
+          <div>
+            <div class="text-xs font-black text-white">Grupo ${grp}</div>
+            <div class="text-[11px] font-semibold ${isLocked ? 'text-rose-300' : 'text-emerald-300'}">
+              ${isLocked ? 'Reto bloqueado para alumnos' : 'Reto habilitado para alumnos'}
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
+            isLocked
+              ? 'bg-rose-600 text-white'
+              : 'bg-emerald-600 text-slate-950'
+          }">
+            ${isLocked ? '🔒 BLOQUEADO' : '🟢 ACTIVO'}
+          </span>
+        `;
+
+        btn.addEventListener('click', () => {
+          toggleGroupChallengeLock(grp);
+        });
+        container.appendChild(btn);
+      }
+    }
+
     async function openTeacherDashboard() {
-      await ensureFirebaseReady();
+      await fetchGroupLocksFromCloud();
       const dash = document.getElementById('teacher-dashboard-modal');
       dash.classList.remove('hidden');
       dash.classList.add('flex');
+      renderTeacherGroupLocks();
       renderTeacherDashboard();
     }
 
@@ -2982,7 +3198,7 @@
       isSessionVerifiedWithServer = false;
       setupSingleBoard(true);
       openStudentModal();
-      ensureFirebaseReady();
+      fetchGroupLocksFromCloud();
     })();
   </script>
 </body>
