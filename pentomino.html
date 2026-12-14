@@ -685,6 +685,7 @@
     const LOCAL_RESULTS_KEY = 'pentomino_reto_banco_v1';
     const LOCAL_ACTIVE_USER_KEY = 'pentomino_bank_username_v1';
     const LOCAL_ACTIVE_SESSION_KEY = 'pentomino_active_session_banco_v1';
+    const LOCAL_USER_BACKUP_PREFIX = 'pentomino_user_backup_v1_';
     const LOCAL_GROUP_LOCKS_KEY = 'pentomino_group_locks_v1';
     const AVAILABLE_GROUPS = ['7A', '7B', '7C'];
     let authenticatedTeacherEmail = null;
@@ -1243,6 +1244,7 @@
         }
       }
 
+      clearSavedSnapshotForUsername(cleanKey);
       if (state.student && String(state.student.username || '').trim().toLowerCase() === cleanKey) {
         resetCurrentStudentToPracticeAfterTeacherDelete(true);
       }
@@ -1502,10 +1504,14 @@
 
         const snapshot = buildProgressSnapshot();
         const serialized = JSON.stringify(snapshot);
+        const cleanUser = String(state.student.username || '').trim().toLowerCase();
         try { localStorage.setItem(LOCAL_ACTIVE_SESSION_KEY, serialized); } catch {}
         try { sessionStorage.setItem(LOCAL_ACTIVE_SESSION_KEY, serialized); } catch {}
-        try { localStorage.setItem(LOCAL_ACTIVE_USER_KEY, state.student.username); } catch {}
-        try { sessionStorage.setItem(LOCAL_ACTIVE_USER_KEY, state.student.username); } catch {}
+        try { localStorage.setItem(LOCAL_ACTIVE_USER_KEY, cleanUser); } catch {}
+        try { sessionStorage.setItem(LOCAL_ACTIVE_USER_KEY, cleanUser); } catch {}
+        if (cleanUser) {
+          try { localStorage.setItem(LOCAL_USER_BACKUP_PREFIX + cleanUser, serialized); } catch {}
+        }
 
         try {
           window.name = 'PENTOMINO_BANK_SESSION:' + serialized;
@@ -1559,6 +1565,31 @@
           window.name = '';
         }
       } catch {}
+    }
+
+    function loadSavedSnapshotForUsername(username) {
+      const cleanUser = String(username || '').trim().toLowerCase();
+      if (!cleanUser) return null;
+      try {
+        const raw = localStorage.getItem(LOCAL_USER_BACKUP_PREFIX + cleanUser);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.student && String(parsed.student.username || '').trim().toLowerCase() === cleanUser) {
+            return parsed;
+          }
+        }
+      } catch {}
+      const activeSnap = loadSavedSessionSnapshot();
+      if (activeSnap && activeSnap.student && String(activeSnap.student.username || '').trim().toLowerCase() === cleanUser) {
+        return activeSnap;
+      }
+      return null;
+    }
+
+    function clearSavedSnapshotForUsername(username) {
+      const cleanUser = String(username || '').trim().toLowerCase();
+      if (!cleanUser) return;
+      try { localStorage.removeItem(LOCAL_USER_BACKUP_PREFIX + cleanUser); } catch {}
     }
 
     function loadSavedSessionSnapshot() {
@@ -1760,7 +1791,7 @@
 
         await fetchGroupLocksFromCloud();
         const cloudRecord = await fetchPentominoResultFromCloud(rawUser);
-        const localSnap = loadSavedSessionSnapshot();
+        const localSnap = loadSavedSnapshotForUsername(rawUser);
 
         if (cloudRecord && cloudRecord.status === 'COMPLETADO') {
           state.student = studentProfile;
