@@ -358,7 +358,7 @@
           <div class="font-bold text-amber-300 text-xs uppercase tracking-wider">Reglas del Reto y Guardado Automático</div>
           <ul class="space-y-1.5 text-xs sm:text-sm">
             <li>🏦 <strong>Cuenta del Banco Matemático:</strong> Ingresa con el mismo usuario y contraseña de tu bóveda.</li>
-            <li>⏱️ <strong>Reloj en tiempo real:</strong> Una vez iniciado el Reto Oficial, el tiempo sigue corriendo de forma continua aunque actualices o cierres la página.</li>
+            <li>⏱️ <strong>Tiempo guardado automáticamente:</strong> Si recargas o sales de la página durante el Reto Oficial, tu avance y el tiempo del cronómetro quedan pausados exactamente donde los dejaste hasta que vuelvas a entrar.</li>
             <li>🏆 <strong>RETO (1 solo intento):</strong> Resuelve en secuencia <strong>3×5 → 4×5 → 3×10</strong>. Una vez finalizado el reto, quedará bloqueado y solo podrás usar <strong>PRÁCTICA</strong>.</li>
           </ul>
         </div>
@@ -439,7 +439,7 @@
       </div>
       <h3 class="text-xl font-extrabold text-white">¿Iniciar el Reto Oficial?</h3>
       <p class="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
-        Tendrás <strong class="text-amber-300">un único intento</strong> para completar los tres rectángulos en orden: <strong class="text-white">3×5 → 4×5 → 3×10</strong>. Una vez iniciado, el reloj correrá de forma continua hasta que termines.
+        Tendrás <strong class="text-amber-300">un único intento</strong> para completar los tres rectángulos en orden: <strong class="text-white">3×5 → 4×5 → 3×10</strong>. Si recargas o sales de la página, tu avance y el tiempo del cronómetro se conservarán exactamente donde los dejaste.
       </p>
       <div class="flex gap-2.5 mt-5">
         <button id="btn-cancel-challenge" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm font-bold">
@@ -1439,13 +1439,10 @@
      * ============================================================================
      */
     function getCurrentElapsedMsLive() {
-      if (state.mode === 'challenge' && state.challengeAttemptStarted && !state.boardLocked && state.challengeStartedAt > 0) {
-        return Math.max(0, Date.now() - state.challengeStartedAt);
-      }
       if (state.timerRunning && !state.boardLocked) {
-        return state.elapsedMs + (performance.now() - state.timerLastTick);
+        return Math.max(0, state.elapsedMs + (performance.now() - state.timerLastTick));
       }
-      return state.elapsedMs;
+      return Math.max(0, state.elapsedMs);
     }
 
     function serializeSnapshotForFirestore(snapshot) {
@@ -1625,11 +1622,7 @@
 
       state.boardLocked = Boolean(snap.boardLocked);
       state.challengeStartedAt = Number(snap.challengeStartedAt) || 0;
-      if (state.mode === 'challenge' && state.challengeAttemptStarted && !state.boardLocked && state.challengeStartedAt > 0) {
-        state.elapsedMs = Math.max(0, Date.now() - state.challengeStartedAt);
-      } else {
-        state.elapsedMs = typeof snap.elapsedMs === 'number' ? snap.elapsedMs : 0;
-      }
+      state.elapsedMs = typeof snap.elapsedMs === 'number' ? Math.max(0, snap.elapsedMs) : 0;
 
       updateStudentHeaderUI();
       syncCurrentStudentChallengeStatus();
@@ -1830,7 +1823,7 @@
               orientations: {},
               placed: {},
               elapsedMs: (cloudRecord.totalSeconds || 0) * 1000,
-              challengeStartedAt: cloudRecord.challengeStartedAt || (Date.now() - (cloudRecord.totalSeconds || 0) * 1000),
+              challengeStartedAt: cloudRecord.challengeStartedAt || Date.now(),
               timerWasRunning: true,
               boardLocked: false,
               savedAt: Date.now()
@@ -2055,7 +2048,7 @@
               orientations: {},
               placed: {},
               elapsedMs: (existingRec.totalSeconds || 0) * 1000,
-              challengeStartedAt: existingRec.challengeStartedAt || (Date.now() - (existingRec.totalSeconds || 0) * 1000),
+              challengeStartedAt: existingRec.challengeStartedAt || Date.now(),
               timerWasRunning: true,
               boardLocked: false,
               savedAt: Date.now()
@@ -2172,16 +2165,12 @@
       state.timerRunning = true;
       state.timerLastTick = performance.now();
       if (state.mode === 'challenge' && !state.challengeStartedAt) {
-        state.challengeStartedAt = Date.now() - state.elapsedMs;
+        state.challengeStartedAt = Date.now();
       }
       state.timerInterval = setInterval(() => {
         if (state.timerRunning && !state.boardLocked) {
           const now = performance.now();
-          if (state.mode === 'challenge' && state.challengeStartedAt > 0) {
-            state.elapsedMs = Math.max(0, Date.now() - state.challengeStartedAt);
-          } else {
-            state.elapsedMs += (now - state.timerLastTick);
-          }
+          state.elapsedMs += (now - state.timerLastTick);
           state.timerLastTick = now;
           updateMetricsUI();
         }
@@ -2199,9 +2188,7 @@
     }
 
     function stopTimer() {
-      if (state.mode === 'challenge' && state.challengeStartedAt > 0) {
-        state.elapsedMs = Math.max(0, Date.now() - state.challengeStartedAt);
-      } else if (state.timerRunning) {
+      if (state.timerRunning) {
         state.elapsedMs += (performance.now() - state.timerLastTick);
       }
       state.timerRunning = false;
@@ -3482,9 +3469,12 @@
       if (document.visibilityState === 'hidden') saveActiveSessionState(true);
     });
 
+    let cloudHeartbeatCounter = 0;
     setInterval(() => {
       if (state.student && !state.student.isTeacherPreview && state.timerRunning && !state.boardLocked) {
-        saveActiveSessionState(false);
+        cloudHeartbeatCounter++;
+        const shouldPushCloud = (state.mode === 'challenge' && state.challengeAttemptStarted && cloudHeartbeatCounter % 5 === 0);
+        saveActiveSessionState(shouldPushCloud);
       }
     }, 1000);
 
