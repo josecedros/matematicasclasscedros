@@ -1031,17 +1031,43 @@
           } catch (_) {
             snap = await getDoc(docRef);
           }
-          if (snap.exists()) return snap.data();
-          return null;
+          if (snap.exists()) {
+            return { _docId: snap.id, ...snap.data() };
+          }
+
+          // Fallback: buscar en toda la colección por si el ID del documento difiere del studentKey/username
+          const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results');
+          let colSnap;
+          try {
+            colSnap = await getDocsFromServer(colRef);
+          } catch (_) {
+            colSnap = await getDocs(colRef);
+          }
+
+          let foundMatch = null;
+          colSnap.forEach((d) => {
+            if (d.id === 'config_group_locks') return;
+            const data = d.data() || {};
+            const k1 = String(data.studentKey || '').trim().toLowerCase();
+            const k2 = String(data.username || '').trim().toLowerCase();
+            const k3 = String(d.id || '').trim().toLowerCase();
+            if (k1 === cleanUser || k2 === cleanUser || k3 === cleanUser) {
+              if (!foundMatch || data.status === 'COMPLETADO') {
+                foundMatch = { _docId: d.id, ...data };
+              }
+            }
+          });
+
+          return foundMatch;
         } catch (err) {
           console.warn('Error leyendo progreso de reto:', err);
         }
       }
-      return getLocalResults().find((r) => r.studentKey === cleanUser) || null;
+      return null;
     }
 
     async function upsertStudentChallengeRecord(record) {
-      if (!record || !record.studentKey) return;
+      if (!record || !record.studentKey) return { cloudSaved: false };
       const cleanKey = record.studentKey.toLowerCase();
 
       const current = getLocalResults();
@@ -1066,10 +1092,13 @@
             pentominoTotalSeconds: record.totalSeconds || 0,
             pentominoProgress: record.progressSnapshot || null
           }).catch(() => {});
+          return { cloudSaved: true };
         } catch (err) {
           console.warn('No se pudo sincronizar resultado en Firestore:', err);
+          return { cloudSaved: false, error: err };
         }
       }
+      return { cloudSaved: false };
     }
 
     async function deleteStudentRecordByKey(studentKey) {
@@ -1806,6 +1835,7 @@
       setupSingleBoard(true);
       ensureTimerStarted();
 
+      let syncRes = { cloudSaved: true };
       if (state.student && !state.student.isTeacherPreview) {
         const key = buildStudentKey(state.student);
         const now = new Date();
@@ -1813,7 +1843,7 @@
           year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
         });
 
-        await upsertStudentChallengeRecord({
+        syncRes = await upsertStudentChallengeRecord({
           studentKey: key,
           username: state.student.username,
           group: state.student.group,
@@ -1832,7 +1862,11 @@
       }
 
       saveActiveSessionState(true);
-      showToast('Reto Oficial iniciado: completa 3×5, 4×5 y 3×10.', '⏱️');
+      if (syncRes.cloudSaved) {
+        showToast('Reto Oficial iniciado y sincronizado en la nube: completa 3×5, 4×5 y 3×10.', '☁️');
+      } else {
+        showToast('Reto iniciado (solo guardado local: revisa conexión o permisos de Firestore).', '⚠️');
+      }
     }
 
     function updateChallengeStepperUI() {
@@ -3330,8 +3364,9 @@
     }, 1000);
 
     (async function bootApp() {
-      // Al recargar o abrir la página, siempre solicitar inicio de sesión
+      // Al recargar o abrir la página, limpiar cachés locales y siempre consultar el servidor
       clearActiveSessionState();
+      saveLocalResults([]);
       isSessionVerifiedWithServer = false;
       setupSingleBoard(true);
       openStudentModal();
