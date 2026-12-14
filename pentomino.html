@@ -466,23 +466,35 @@
     </div>
   </div>
 
-  <!-- Modal Secreto de PIN del Panel Docente -->
+  <!-- Modal Secreto de Acceso Docente con Cuenta Firebase (Correo y Contraseña) -->
   <div id="teacher-pin-modal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-xs w-full p-6 text-center shadow-2xl animate-pop">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-sm w-full p-6 shadow-2xl animate-pop">
       <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-2xl">
         🔐
       </div>
-      <h3 class="text-lg font-extrabold text-white">Panel Docente</h3>
-      <p class="text-xs text-slate-400 mt-1 mb-4">Ingresa el PIN de acceso</p>
+      <h3 class="text-lg font-extrabold text-white text-center">Panel Docente</h3>
+      <p class="text-xs text-slate-400 mt-1 mb-4 text-center">Inicia sesión con tu correo de profesor del Banco Matemático</p>
       <form id="teacher-pin-form" class="space-y-3">
-        <input id="input-teacher-pin" type="password" inputmode="numeric" maxlength="12" placeholder="••••"
-          class="w-full text-center tracking-[0.4em] text-lg font-mono font-bold px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-indigo-500" />
-        <p id="pin-error-msg" class="hidden text-xs text-rose-400 font-medium">PIN incorrecto</p>
+        <div>
+          <label for="input-teacher-email" class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1">
+            Correo electrónico *
+          </label>
+          <input id="input-teacher-email" type="email" required autocomplete="email" placeholder="profesor@ejemplo.com"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm font-semibold focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label for="input-teacher-password" class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1">
+            Contraseña *
+          </label>
+          <input id="input-teacher-password" type="password" required autocomplete="current-password" placeholder="••••••••"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm font-semibold focus:outline-none focus:border-indigo-500" />
+        </div>
+        <p id="pin-error-msg" class="hidden text-xs text-rose-400 bg-rose-950/50 border border-rose-500/40 rounded-xl px-3 py-2 font-medium text-center">Correo o contraseña incorrectos</p>
         <div class="flex gap-2 pt-1">
           <button type="button" id="btn-cancel-pin" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">
             Cancelar
           </button>
-          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow">
+          <button id="btn-teacher-login-submit" type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow">
             Entrar
           </button>
         </div>
@@ -633,7 +645,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getAuth, signInAnonymously, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { initializeFirestore, collection, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, setDoc, updateDoc, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     /**
@@ -657,7 +669,7 @@
     const LOCAL_ACTIVE_SESSION_KEY = 'pentomino_active_session_banco_v1';
     const LOCAL_GROUP_LOCKS_KEY = 'pentomino_group_locks_v1';
     const AVAILABLE_GROUPS = ['7A', '7B', '7C'];
-    const TEACHER_PIN = '1234';
+    let authenticatedTeacherEmail = null;
     const HOUSE_COIN_PRIZES = [1500, 1000, 750, 0];
 
     let db = null;
@@ -700,14 +712,16 @@
         try {
           const app = initializeApp(MI_CONFIGURACION_FIREBASE);
           auth = getAuth(app);
-          await signInAnonymously(auth);
+          if (!auth.currentUser) {
+            await signInAnonymously(auth);
+          }
           db = initializeFirestore(app, { experimentalForceLongPolling: true });
 
           const resultsCol = collection(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results');
           onSnapshot(resultsCol, (snapshot) => {
             const cloudDocs = [];
             snapshot.forEach((docSnap) => {
-              if (docSnap.id === '__config_group_locks__') {
+              if (docSnap.id === 'config_group_locks') {
                 const data = docSnap.data() || {};
                 applyGroupLocksUpdate(data.lockedGroups || {});
                 return;
@@ -717,7 +731,7 @@
             mergeCloudAndLocalResults(cloudDocs);
           });
 
-          const groupLocksDoc = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', '__config_group_locks__');
+          const groupLocksDoc = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', 'config_group_locks');
           onSnapshot(groupLocksDoc, (docSnap) => {
             if (docSnap.exists()) {
               const data = docSnap.data() || {};
@@ -787,7 +801,7 @@
       const ready = await ensureFirebaseReady();
       if (ready && db) {
         try {
-          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', '__config_group_locks__');
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', 'config_group_locks');
           let snap;
           try {
             snap = await getDocFromServer(docRef);
@@ -823,7 +837,7 @@
       const ready = await ensureFirebaseReady();
       if (ready && db) {
         try {
-          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', '__config_group_locks__');
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', 'config_group_locks');
           await setDoc(docRef, {
             lockedGroups: nextLocks,
             updatedAt: Date.now()
@@ -911,7 +925,7 @@
     function mergeCloudAndLocalResults(cloudDocs) {
       const cloudMap = new Map();
       for (const item of cloudDocs) {
-        if (item && item.studentKey && item.studentKey !== '__config_group_locks__' && item._docId !== '__config_group_locks__') {
+        if (item && item.studentKey && item.studentKey !== 'config_group_locks' && item._docId !== 'config_group_locks') {
           cloudMap.set(item.studentKey.toLowerCase(), item);
         }
       }
@@ -1073,7 +1087,7 @@
       if (ready && db) {
         try {
           for (const item of existing) {
-            if (item.studentKey && item.studentKey !== '__config_group_locks__') {
+            if (item.studentKey && item.studentKey !== 'config_group_locks') {
               await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', item.studentKey));
             }
           }
@@ -2665,14 +2679,24 @@
      * PANEL OCULTO DEL PROFESOR
      * ============================================================================
      */
-    function promptTeacherAccess() {
+    async function promptTeacherAccess() {
+      await ensureFirebaseReady();
+      if (auth && auth.currentUser && !auth.currentUser.isAnonymous && auth.currentUser.email) {
+        authenticatedTeacherEmail = auth.currentUser.email;
+        openTeacherDashboard();
+        return;
+      }
       const pinModal = document.getElementById('teacher-pin-modal');
-      const pinInput = document.getElementById('input-teacher-pin');
+      const emailInput = document.getElementById('input-teacher-email');
+      const passInput = document.getElementById('input-teacher-password');
       document.getElementById('pin-error-msg').classList.add('hidden');
-      pinInput.value = '';
+      if (authenticatedTeacherEmail) {
+        emailInput.value = authenticatedTeacherEmail;
+      }
+      passInput.value = '';
       pinModal.classList.remove('hidden');
       pinModal.classList.add('flex');
-      setTimeout(() => pinInput.focus(), 60);
+      setTimeout(() => (emailInput.value ? passInput.focus() : emailInput.focus()), 60);
     }
 
     function registerFiveClickTrigger(elementId) {
@@ -2701,16 +2725,40 @@
       pinModal.classList.remove('flex');
     });
 
-    document.getElementById('teacher-pin-form').addEventListener('submit', (e) => {
+    document.getElementById('teacher-pin-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const val = document.getElementById('input-teacher-pin').value.trim();
-      if (val === TEACHER_PIN) {
+      const emailVal = document.getElementById('input-teacher-email').value.trim();
+      const passVal = document.getElementById('input-teacher-password').value;
+      const errEl = document.getElementById('pin-error-msg');
+      const submitBtn = document.getElementById('btn-teacher-login-submit');
+
+      errEl.classList.add('hidden');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Verificando...';
+
+      try {
+        await ensureFirebaseReady();
+        const cred = await signInWithEmailAndPassword(auth, emailVal, passVal);
+        authenticatedTeacherEmail = cred.user?.email || emailVal;
+
         const pinModal = document.getElementById('teacher-pin-modal');
         pinModal.classList.add('hidden');
         pinModal.classList.remove('flex');
+        showToast(`Sesión docente iniciada (${authenticatedTeacherEmail})`, '🔐');
         openTeacherDashboard();
-      } else {
-        document.getElementById('pin-error-msg').classList.remove('hidden');
+      } catch (err) {
+        console.warn('Error autenticación docente:', err);
+        let msg = 'Correo o contraseña incorrectos.';
+        if (err && err.code === 'auth/too-many-requests') {
+          msg = 'Demasiados intentos fallidos. Intenta de nuevo en unos minutos.';
+        } else if (err && err.code === 'auth/network-request-failed') {
+          msg = 'Sin conexión a internet para verificar la cuenta.';
+        }
+        errEl.textContent = msg;
+        errEl.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Entrar';
       }
     });
 
