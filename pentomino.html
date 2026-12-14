@@ -419,9 +419,9 @@
       <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-rose-500/20 border border-rose-400/50 flex items-center justify-center text-4xl">
         🔒
       </div>
-      <h3 class="text-xl sm:text-2xl font-extrabold text-white">Reto Oficial Bloqueado</h3>
+      <h3 class="text-xl sm:text-2xl font-extrabold text-white">Reto Cerrado — Sin Completar</h3>
       <p id="forced-lock-message" class="text-xs sm:text-sm text-slate-300 mt-2.5 leading-relaxed">
-        El profesor ha bloqueado el Reto Oficial para tu grupo, por lo que <strong class="text-rose-300">ya no es posible finalizar el reto</strong>.
+        El profesor ha cerrado el Reto Oficial para tu grupo. Tu tiempo ha finalizado y tu intento quedó registrado como <strong class="text-rose-300">SIN COMPLETAR (anulado)</strong>.
       </p>
       <div class="mt-5">
         <button id="btn-forced-lock-go-home" type="button" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-sm font-extrabold shadow-lg transition">
@@ -607,7 +607,8 @@
             <select id="filter-status" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-500">
               <option value="ALL">Todos</option>
               <option value="COMPLETADO">Reto Completado</option>
-              <option value="EN CURSO">En curso / Sin finalizar</option>
+              <option value="SIN COMPLETAR">Sin completar (Anulado)</option>
+              <option value="EN CURSO">En curso</option>
               <option value="REGISTRADO">Registrado</option>
             </select>
           </div>
@@ -636,6 +637,30 @@
             No hay registros de alumnos que coincidan con los filtros seleccionados.
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Confirmación Cerrar Sesión en Reto -->
+  <div id="logout-challenge-modal" class="fixed inset-0 z-[65] bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-amber-500/60 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl animate-pop">
+      <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-3xl">
+        ⚠️
+      </div>
+      <h3 class="text-lg sm:text-xl font-extrabold text-white">¿Cerrar sesión durante el reto?</h3>
+      <p class="text-xs sm:text-sm text-amber-200 font-semibold mt-2.5 leading-relaxed">
+        Si cierras se perderá tu avance.
+      </p>
+      <p class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+        Tendrás que volver a iniciar el reto desde cero si sales en este momento.
+      </p>
+      <div class="flex gap-2.5 mt-5">
+        <button id="btn-cancel-logout-challenge" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition">
+          Continuar en el reto
+        </button>
+        <button id="btn-confirm-logout-challenge" type="button" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold shadow transition">
+          Sí, cerrar sesión
+        </button>
       </div>
     </div>
   </div>
@@ -879,7 +904,35 @@
       return normalized;
     }
 
-    function handleForcedChallengeLockForActiveStudent() {
+    async function finalizeStudentChallengeAsIncomplete(studentObj, elapsedMsValue) {
+      if (!studentObj || studentObj.isTeacherPreview) return;
+      const key = buildStudentKey(studentObj);
+      const finalMs = Math.max(0, Number(elapsedMsValue) || 0);
+      const totalSeconds = Math.floor(finalMs / 1000);
+      const timeFormatted = formatMs(finalMs);
+      const now = new Date();
+      const dateFormatted = now.toLocaleString('es-MX', {
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+      });
+
+      await upsertStudentChallengeRecord({
+        studentKey: key,
+        username: studentObj.username,
+        group: studentObj.group,
+        lastName: studentObj.lastName,
+        firstName: studentObj.firstName,
+        house: studentObj.house,
+        attempts: 1,
+        status: 'SIN COMPLETAR',
+        totalSeconds,
+        timeFormatted,
+        dateFormatted,
+        timestamp: Date.now(),
+        progressSnapshot: null
+      });
+    }
+
+    async function handleForcedChallengeLockForActiveStudent() {
       if (!state.student || state.student.isTeacherPreview) return;
       const grp = normalizeGroupName(state.student.group);
 
@@ -891,17 +944,28 @@
         showToast(`El profesor bloqueó el Reto Oficial para el grupo ${grp}.`, '🔒');
       }
 
-      // Si estaba en pleno reto (en curso y aún no completado), detener y sacarlo con aviso
-      if (state.mode === 'challenge' && !state.challengeLockedCompleted) {
+      // Si estaba en pleno reto (en curso y aún no completado), detener tiempo, registrar SIN COMPLETAR (anulado) y avisar
+      if (state.mode === 'challenge' && !state.challengeLockedCompleted && !state.challengeAnnulled) {
         clearTimeout(cloudSyncTimeout);
         stopTimer();
+        const finalMs = getCurrentElapsedMsLive();
+        const finalTimeStr = formatMs(finalMs);
+
         state.boardLocked = true;
+        state.challengeAnnulled = true;
+        state.challengeLockedCompleted = true;
+        state.challengeAttemptStarted = false;
+        state.challengeFinalTimeFormatted = `${finalTimeStr} · SIN COMPLETAR`;
         state.drag.active = false;
         updateDragGhost();
+        updateChallengeTabAppearance();
+
+        await finalizeStudentChallengeAsIncomplete(state.student, finalMs);
+        saveActiveSessionState(false);
 
         const msgEl = document.getElementById('forced-lock-message');
         if (msgEl) {
-          msgEl.innerHTML = `El profesor ha bloqueado el Reto Oficial para el grupo <strong class="text-white">${escapeHtml(grp)}</strong>, por lo que <strong class="text-rose-300">ya no puedes finalizar el reto</strong>.`;
+          msgEl.innerHTML = `El profesor ha cerrado el Reto Oficial para el grupo <strong class="text-white">${escapeHtml(grp)}</strong>. Tu reloj se detuvo en <strong class="text-amber-300 font-mono">${escapeHtml(finalTimeStr)}</strong> y tu registro quedó como <strong class="text-rose-300">SIN COMPLETAR (anulado)</strong>.`;
         }
         const forcedModal = document.getElementById('challenge-forced-lock-modal');
         if (forcedModal) {
@@ -989,9 +1053,33 @@
       }
 
       const isNowLocked = nextLocks[cleanGroup];
+      if (isNowLocked) {
+        const allRecs = getLocalResults();
+        const now = new Date();
+        const dateFormatted = now.toLocaleString('es-MX', {
+          year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+        });
+        for (const rec of allRecs) {
+          if (normalizeGroupName(rec.group) === cleanGroup && rec.status === 'EN CURSO') {
+            const elapsedSec = rec.challengeStartedAt
+              ? Math.max(rec.totalSeconds || 0, Math.floor((Date.now() - Number(rec.challengeStartedAt)) / 1000))
+              : (rec.totalSeconds || 0);
+            await upsertStudentChallengeRecord({
+              ...rec,
+              status: 'SIN COMPLETAR',
+              totalSeconds: elapsedSec,
+              timeFormatted: formatMs(elapsedSec * 1000),
+              dateFormatted,
+              timestamp: Date.now(),
+              progressSnapshot: null
+            });
+          }
+        }
+        renderTeacherDashboard();
+      }
       showToast(
         isNowLocked
-          ? `Reto Oficial BLOQUEADO para el grupo ${cleanGroup}`
+          ? `Reto Oficial BLOQUEADO para el grupo ${cleanGroup} (alumnos en curso marcados como SIN COMPLETAR)`
           : `Reto Oficial HABILITADO para el grupo ${cleanGroup}`,
         isNowLocked ? '🔒' : '🟢'
       );
@@ -1035,6 +1123,7 @@
       }
 
       state.challengeLockedCompleted = false;
+      state.challengeAnnulled = false;
       state.challengeAttemptStarted = false;
       state.challengeStartedAt = 0;
       state.challengeStepIndex = 0;
@@ -1341,6 +1430,7 @@
       challengeStepIndex: 0,
       challengeAttemptStarted: false,
       challengeLockedCompleted: false,
+      challengeAnnulled: false,
       challengeFinalTimeFormatted: '',
       boardSize: '3x5',
       selectedPiece: 'F',
@@ -1384,12 +1474,22 @@
       const rec = findStudentChallengeRecord(state.student);
       if (rec && rec.status === 'COMPLETADO') {
         state.challengeLockedCompleted = true;
+        state.challengeAnnulled = false;
         state.challengeFinalTimeFormatted = rec.timeFormatted || formatMs((rec.totalSeconds || 0) * 1000);
+        if (state.mode === 'challenge') {
+          switchMode('practice');
+        }
+      } else if (rec && rec.status === 'SIN COMPLETAR') {
+        state.challengeLockedCompleted = true;
+        state.challengeAnnulled = true;
+        const tStr = rec.timeFormatted || formatMs((rec.totalSeconds || 0) * 1000);
+        state.challengeFinalTimeFormatted = `${tStr} · SIN COMPLETAR`;
         if (state.mode === 'challenge') {
           switchMode('practice');
         }
       } else {
         state.challengeLockedCompleted = false;
+        state.challengeAnnulled = false;
       }
       updateChallengeTabAppearance();
     }
@@ -1414,7 +1514,11 @@
       const tabIcon = document.getElementById('tab-challenge-icon');
       const tabLabel = document.getElementById('tab-challenge-label');
 
-      if (state.challengeLockedCompleted) {
+      if (state.challengeLockedCompleted && state.challengeAnnulled) {
+        tabIcon.textContent = '🚫';
+        tabLabel.textContent = `RETO ANULADO (${state.challengeFinalTimeFormatted})`;
+        tabChallenge.className = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 bg-rose-950/75 text-rose-300 border border-rose-500/50 cursor-not-allowed opacity-90';
+      } else if (state.challengeLockedCompleted) {
         tabIcon.textContent = '🔒';
         tabLabel.textContent = `RETO COMPLETADO (${state.challengeFinalTimeFormatted})`;
         tabChallenge.className = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 cursor-not-allowed opacity-90';
@@ -1796,6 +1900,7 @@
         if (cloudRecord && cloudRecord.status === 'COMPLETADO') {
           state.student = studentProfile;
           state.challengeLockedCompleted = true;
+          state.challengeAnnulled = false;
           state.challengeFinalTimeFormatted = cloudRecord.timeFormatted || formatMs((cloudRecord.totalSeconds || 0) * 1000);
           updateStudentHeaderUI();
           updateChallengeTabAppearance();
@@ -1811,23 +1916,49 @@
           return;
         }
 
+        if (cloudRecord && cloudRecord.status === 'SIN COMPLETAR') {
+          state.student = studentProfile;
+          state.challengeLockedCompleted = true;
+          state.challengeAnnulled = true;
+          const tStr = cloudRecord.timeFormatted || formatMs((cloudRecord.totalSeconds || 0) * 1000);
+          state.challengeFinalTimeFormatted = `${tStr} · SIN COMPLETAR`;
+          updateStudentHeaderUI();
+          updateChallengeTabAppearance();
+
+          const modal = document.getElementById('student-modal');
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+
+          isSessionVerifiedWithServer = true;
+          switchMode('practice');
+          saveActiveSessionState(false);
+          showToast(`Tu intento quedó registrado como SIN COMPLETAR (anulado) al cerrarse el reto (${tStr}).`, '🚫');
+          return;
+        }
+
         if (cloudRecord && (cloudRecord.status === 'EN CURSO' || (cloudRecord.attempts || 0) >= 1)) {
           const locksNow = getGroupLocks();
           if (locksNow[studentProfile.group]) {
+            const elapsedMsStored = (cloudRecord.totalSeconds || 0) * 1000;
+            const tStr = formatMs(elapsedMsStored);
             state.student = studentProfile;
-            state.challengeLockedCompleted = false;
+            state.challengeLockedCompleted = true;
+            state.challengeAnnulled = true;
             state.challengeAttemptStarted = false;
             state.challengeStartedAt = 0;
+            state.challengeFinalTimeFormatted = `${tStr} · SIN COMPLETAR`;
             updateStudentHeaderUI();
             updateChallengeTabAppearance();
             const modal = document.getElementById('student-modal');
             modal.classList.add('hidden');
             modal.classList.remove('flex');
             isSessionVerifiedWithServer = true;
+            await finalizeStudentChallengeAsIncomplete(studentProfile, elapsedMsStored);
             switchMode('practice');
+            saveActiveSessionState(false);
             const msgEl = document.getElementById('forced-lock-message');
             if (msgEl) {
-              msgEl.innerHTML = `El profesor ha bloqueado el Reto Oficial para el grupo <strong class="text-white">${escapeHtml(studentProfile.group)}</strong>, por lo que <strong class="text-rose-300">ya no puedes finalizar el reto</strong>.`;
+              msgEl.innerHTML = `El profesor ha cerrado el Reto Oficial para el grupo <strong class="text-white">${escapeHtml(studentProfile.group)}</strong>. Tu intento quedó registrado en <strong class="text-amber-300 font-mono">${escapeHtml(tStr)}</strong> como <strong class="text-rose-300">SIN COMPLETAR (anulado)</strong>.`;
             }
             const forcedModal = document.getElementById('challenge-forced-lock-modal');
             if (forcedModal) {
@@ -1918,20 +2049,64 @@
       }
     });
 
-    document.getElementById('btn-change-student').addEventListener('click', () => {
-      saveActiveSessionState(true);
-      stopTimer();
-      clearActiveSessionState();
+    function executeStudentLogout(discardChallengeProgress = false) {
+      const currentUsername = state.student?.username ? String(state.student.username).trim().toLowerCase() : '';
+      if (discardChallengeProgress) {
+        clearTimeout(cloudSyncTimeout);
+        stopTimer();
+        clearActiveSessionState();
+        if (currentUsername) {
+          clearSavedSnapshotForUsername(currentUsername);
+        }
+      } else {
+        saveActiveSessionState(true);
+        stopTimer();
+        clearActiveSessionState();
+      }
       state.student = null;
       state.placed = {};
       state.elapsedMs = 0;
       state.challengeAttemptStarted = false;
       state.challengeLockedCompleted = false;
       state.challengeStartedAt = 0;
+      state.challengeStepIndex = 0;
+      state.mode = 'practice';
+      state.boardSize = state.practiceBoardSize;
       document.getElementById('student-header-badge').classList.add('hidden');
       document.getElementById('student-header-badge').classList.remove('flex');
       document.getElementById('input-bank-password').value = '';
       openStudentModal();
+    }
+
+    document.getElementById('btn-change-student').addEventListener('click', () => {
+      const isInActiveChallenge =
+        state.student &&
+        !state.student.isTeacherPreview &&
+        state.mode === 'challenge' &&
+        state.challengeAttemptStarted &&
+        !state.challengeLockedCompleted;
+
+      if (isInActiveChallenge) {
+        const logoutModal = document.getElementById('logout-challenge-modal');
+        logoutModal.classList.remove('hidden');
+        logoutModal.classList.add('flex');
+        return;
+      }
+
+      executeStudentLogout(false);
+    });
+
+    document.getElementById('btn-cancel-logout-challenge').addEventListener('click', () => {
+      const logoutModal = document.getElementById('logout-challenge-modal');
+      logoutModal.classList.add('hidden');
+      logoutModal.classList.remove('flex');
+    });
+
+    document.getElementById('btn-confirm-logout-challenge').addEventListener('click', () => {
+      const logoutModal = document.getElementById('logout-challenge-modal');
+      logoutModal.classList.add('hidden');
+      logoutModal.classList.remove('flex');
+      executeStudentLogout(true);
     });
 
     /**
@@ -2084,9 +2259,19 @@
         const existingRec = await fetchPentominoResultFromCloud(state.student.username);
         if (existingRec && existingRec.status === 'COMPLETADO') {
           state.challengeLockedCompleted = true;
+          state.challengeAnnulled = false;
           state.challengeFinalTimeFormatted = existingRec.timeFormatted || '';
           updateChallengeTabAppearance();
           showToast(`Reto Oficial ya finalizado en ${state.challengeFinalTimeFormatted}. Solo el profesor puede reiniciar tu intento.`, '🔒');
+          return;
+        }
+        if (existingRec && existingRec.status === 'SIN COMPLETAR') {
+          state.challengeLockedCompleted = true;
+          state.challengeAnnulled = true;
+          const tStr = existingRec.timeFormatted || formatMs((existingRec.totalSeconds || 0) * 1000);
+          state.challengeFinalTimeFormatted = `${tStr} · SIN COMPLETAR`;
+          updateChallengeTabAppearance();
+          showToast('Tu registro quedó como SIN COMPLETAR (anulado). Solo el profesor puede habilitarlo de nuevo.', '🚫');
           return;
         }
         if (existingRec && existingRec.status === 'EN CURSO') {
@@ -3261,13 +3446,18 @@
       for (const rec of filtered) {
         const style = HOUSE_STYLES[rec.house] || HOUSE_STYLES.Kodiak;
         const isDone = rec.status === 'COMPLETADO';
+        const isIncomplete = rec.status === 'SIN COMPLETAR';
         const isInProgress = rec.status === 'EN CURSO';
-        const statusLabel = isDone ? 'COMPLETADO' : (isInProgress ? 'EN CURSO' : 'REGISTRADO');
+        const statusLabel = isDone
+          ? 'COMPLETADO'
+          : (isIncomplete ? 'SIN COMPLETAR (ANULADO)' : (isInProgress ? 'EN CURSO' : 'REGISTRADO'));
         const statusClass = isDone
           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-          : (isInProgress
-              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-              : 'bg-sky-500/20 text-sky-300 border border-sky-500/40');
+          : (isIncomplete
+              ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+              : (isInProgress
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                  : 'bg-sky-500/20 text-sky-300 border border-sky-500/40'));
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-900/70 transition';
         tr.innerHTML = `
@@ -3277,9 +3467,9 @@
           <td class="py-2.5 px-3">
             <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${style.badge}">${escapeHtml(rec.house)}</span>
           </td>
-          <td class="py-2.5 px-3 text-center font-mono font-extrabold text-amber-300">${isDone || isInProgress ? 1 : 0}</td>
-          <td class="py-2.5 px-3 font-mono font-bold ${isDone ? 'text-emerald-300' : 'text-slate-400'}">
-            ${isDone ? `${escapeHtml(rec.timeFormatted)} <span class="text-slate-500 text-[10px]">(${rec.totalSeconds}s)</span>` : '—'}
+          <td class="py-2.5 px-3 text-center font-mono font-extrabold text-amber-300">${isDone || isIncomplete || isInProgress ? 1 : 0}</td>
+          <td class="py-2.5 px-3 font-mono font-bold ${isDone ? 'text-emerald-300' : (isIncomplete ? 'text-rose-300' : 'text-slate-400')}">
+            ${(isDone || isIncomplete) ? `${escapeHtml(rec.timeFormatted)} <span class="text-slate-500 text-[10px]">(${rec.totalSeconds}s)</span>` : '—'}
           </td>
           <td class="py-2.5 px-3">
             <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${statusClass}">
@@ -3347,7 +3537,7 @@
           `"${String(r.lastName || '').replace(/"/g, '""')}"`,
           `"${String(r.firstName || '').replace(/"/g, '""')}"`,
           `"${String(r.house || '').replace(/"/g, '""')}"`,
-          r.status === 'COMPLETADO' || r.status === 'EN CURSO' ? 1 : 0,
+          r.status === 'COMPLETADO' || r.status === 'SIN COMPLETAR' || r.status === 'EN CURSO' ? 1 : 0,
           `"${String(r.timeFormatted || '—').replace(/"/g, '""')}"`,
           r.totalSeconds ?? 0,
           `"${String(r.status || '').replace(/"/g, '""')}"`,
@@ -3559,7 +3749,18 @@
 
           if (cloudRecord && cloudRecord.status === 'COMPLETADO') {
             state.challengeLockedCompleted = true;
+            state.challengeAnnulled = false;
             state.challengeFinalTimeFormatted = cloudRecord.timeFormatted || formatMs((cloudRecord.totalSeconds || 0) * 1000);
+            updateChallengeTabAppearance();
+            if (state.mode === 'challenge') {
+              switchMode('practice');
+            }
+            saveActiveSessionState(false);
+          } else if (cloudRecord && cloudRecord.status === 'SIN COMPLETAR') {
+            state.challengeLockedCompleted = true;
+            state.challengeAnnulled = true;
+            const tStr = cloudRecord.timeFormatted || formatMs((cloudRecord.totalSeconds || 0) * 1000);
+            state.challengeFinalTimeFormatted = `${tStr} · SIN COMPLETAR`;
             updateChallengeTabAppearance();
             if (state.mode === 'challenge') {
               switchMode('practice');
