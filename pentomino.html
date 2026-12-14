@@ -695,6 +695,10 @@
     let cloudReadyPromise = null;
     let cloudSyncTimeout = null;
     let isSessionVerifiedWithServer = false;
+    let lastFirebaseErrorCode = '';
+    let unsubscribeResultsListener = null;
+    let unsubscribeLocksListener = null;
+    let liveSyncInterval = null;
 
     function normalizeHouseName(rawHouse) {
       const h = String(rawHouse || '').trim().toLowerCase();
@@ -731,12 +735,40 @@
           const app = initializeApp(MI_CONFIGURACION_FIREBASE);
           auth = getAuth(app);
           if (!auth.currentUser) {
-            await signInAnonymously(auth);
+            try {
+              await signInAnonymously(auth);
+            } catch (authErr) {
+              lastFirebaseErrorCode = authErr?.code || 'auth-error';
+              console.warn('Error en signInAnonymously (continuando sin auth):', authErr);
+            }
           }
           db = initializeFirestore(app, { experimentalForceLongPolling: true });
 
-          const resultsCol = collection(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results');
-          onSnapshot(resultsCol, (snapshot) => {
+          attachRealtimeListeners();
+
+          return true;
+        } catch (err) {
+          console.warn('Error inicializando Firebase:', err);
+          return false;
+        }
+      })();
+
+      return cloudReadyPromise;
+    }
+
+    function attachRealtimeListeners(forceReattach = false) {
+      if (!db) return;
+      if (forceReattach) {
+        if (unsubscribeResultsListener) { try { unsubscribeResultsListener(); } catch {} unsubscribeResultsListener = null; }
+        if (unsubscribeLocksListener) { try { unsubscribeLocksListener(); } catch {} unsubscribeLocksListener = null; }
+      }
+
+      if (!unsubscribeResultsListener) {
+        const resultsCol = collection(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results');
+        unsubscribeResultsListener = onSnapshot(
+          resultsCol,
+          { includeMetadataChanges: false },
+          (snapshot) => {
             const cloudDocs = [];
             snapshot.forEach((docSnap) => {
               if (docSnap.id === 'config_group_locks') {
@@ -747,24 +779,75 @@
               cloudDocs.push({ _docId: docSnap.id, ...docSnap.data() });
             });
             mergeCloudAndLocalResults(cloudDocs);
-          });
+          },
+          (err) => {
+            lastFirebaseErrorCode = err?.code || 'snapshot-results-error';
+            console.warn('Error en tiempo real pentomino_reto_results:', err);
+            unsubscribeResultsListener = null;
+          }
+        );
+      }
 
-          const groupLocksDoc = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', 'config_group_locks');
-          onSnapshot(groupLocksDoc, (docSnap) => {
+      if (!unsubscribeLocksListener) {
+        const groupLocksDoc = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', 'config_group_locks');
+        unsubscribeLocksListener = onSnapshot(
+          groupLocksDoc,
+          { includeMetadataChanges: false },
+          (docSnap) => {
             if (docSnap.exists()) {
               const data = docSnap.data() || {};
               applyGroupLocksUpdate(data.lockedGroups || {});
+            } else {
+              applyGroupLocksUpdate({ '7A': false, '7B': false, '7C': false });
             }
-          });
+          },
+          (err) => {
+            lastFirebaseErrorCode = err?.code || 'snapshot-locks-error';
+            console.warn('Error en tiempo real config_group_locks:', err);
+            unsubscribeLocksListener = null;
+          }
+        );
+      }
+    }
 
-          return true;
-        } catch (err) {
-          console.warn('Error inicializando Firebase:', err);
-          return false;
+    async function pullAllResultsFromServerNow() {
+      const ready = await ensureFirebaseReady();
+      if (!ready || !db) return;
+      attachRealtimeListeners(false);
+      try {
+        const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results');
+        let colSnap;
+        try {
+          colSnap = await getDocsFromServer(colRef);
+        } catch (_) {
+          colSnap = await getDocs(colRef);
         }
-      })();
+        const cloudDocs = [];
+        colSnap.forEach((docSnap) => {
+          if (docSnap.id === 'config_group_locks') {
+            const data = docSnap.data() || {};
+            applyGroupLocksUpdate(data.lockedGroups || {});
+            return;
+          }
+          cloudDocs.push({ _docId: docSnap.id, ...docSnap.data() });
+        });
+        mergeCloudAndLocalResults(cloudDocs);
+      } catch (err) {
+        console.warn('Error refrescando resultados desde servidor:', err);
+      }
+    }
 
-      return cloudReadyPromise;
+    function startLiveSyncLoop() {
+      if (liveSyncInterval) return;
+      liveSyncInterval = setInterval(async () => {
+        const dashModal = document.getElementById('teacher-dashboard-modal');
+        const isTeacherOpen = dashModal && !dashModal.classList.contains('hidden');
+        if (isTeacherOpen) {
+          await pullAllResultsFromServerNow();
+        } else if (state.student && !state.student.isTeacherPreview) {
+          await fetchGroupLocksFromCloud();
+        }
+      }, 4000);
     }
 
     function getGroupLocks() {
@@ -893,11 +976,15 @@
           }
         } catch (err) {
           console.warn('Error guardando bloqueo de grupo en Firestore:', err);
+          const errCode = err?.code || lastFirebaseErrorCode || 'error-desconocido';
           if (syncBadge) {
-            syncBadge.textContent = '⚠️ Guardado local (sin conexión)';
-            syncBadge.className = 'text-[11px] font-semibold text-amber-400';
+            syncBadge.textContent = `⚠️ Error Firebase: ${errCode}`;
+            syncBadge.className = 'text-[11px] font-semibold text-rose-400';
           }
         }
+      } else if (syncBadge) {
+        syncBadge.textContent = `⚠️ Sin conexión DB (${lastFirebaseErrorCode || 'offline'})`;
+        syncBadge.className = 'text-[11px] font-semibold text-rose-400';
       }
 
       const isNowLocked = nextLocks[cleanGroup];
@@ -1865,7 +1952,8 @@
       if (syncRes.cloudSaved) {
         showToast('Reto Oficial iniciado y sincronizado en la nube: completa 3×5, 4×5 y 3×10.', '☁️');
       } else {
-        showToast('Reto iniciado (solo guardado local: revisa conexión o permisos de Firestore).', '⚠️');
+        const errCode = syncRes.error?.code || lastFirebaseErrorCode || 'sin-red';
+        showToast(`Reto iniciado solo local (Error Firebase: ${errCode}).`, '⚠️');
       }
     }
 
@@ -2923,7 +3011,9 @@
     }
 
     async function openTeacherDashboard() {
-      await fetchGroupLocksFromCloud();
+      await ensureFirebaseReady();
+      attachRealtimeListeners(true);
+      await pullAllResultsFromServerNow();
       const dash = document.getElementById('teacher-dashboard-modal');
       dash.classList.remove('hidden');
       dash.classList.add('flex');
@@ -3370,7 +3460,8 @@
       isSessionVerifiedWithServer = false;
       setupSingleBoard(true);
       openStudentModal();
-      fetchGroupLocksFromCloud();
+      await fetchGroupLocksFromCloud();
+      startLiveSyncLoop();
     })();
   </script>
 </body>
