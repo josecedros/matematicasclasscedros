@@ -358,7 +358,7 @@
           <div class="font-bold text-amber-300 text-xs uppercase tracking-wider">Reglas del Reto y Guardado Automático</div>
           <ul class="space-y-1.5 text-xs sm:text-sm">
             <li>🏦 <strong>Cuenta del Banco Matemático:</strong> Ingresa con el mismo usuario y contraseña de tu bóveda.</li>
-            <li>💾 <strong>Progreso continuo:</strong> Si recargas o actualizas la página, podrás volver a ingresar con tu cuenta y continuar exactamente donde te quedaste.</li>
+            <li>⏱️ <strong>Reloj en tiempo real:</strong> Una vez iniciado el Reto Oficial, el tiempo sigue corriendo de forma continua aunque actualices o cierres la página.</li>
             <li>🏆 <strong>RETO (1 solo intento):</strong> Resuelve en secuencia <strong>3×5 → 4×5 → 3×10</strong>. Una vez finalizado el reto, quedará bloqueado y solo podrás usar <strong>PRÁCTICA</strong>.</li>
           </ul>
         </div>
@@ -407,7 +407,7 @@
         </button>
 
         <p class="text-[11px] text-slate-400 text-center leading-relaxed pt-1">
-          Si actualizas la página, vuelve a ingresar con tu usuario del banco para recuperar tu avance guardado.
+          Tu avance se sincroniza automáticamente con tu cuenta del Banco Matemático.
         </p>
       </form>
     </div>
@@ -421,7 +421,7 @@
       </div>
       <h3 class="text-xl font-extrabold text-white">¿Iniciar el Reto Oficial?</h3>
       <p class="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
-        Tendrás <strong class="text-amber-300">un único intento</strong> para completar los tres rectángulos en orden: <strong class="text-white">3×5 → 4×5 → 3×10</strong>. Una vez concluido, ya no podrás repetirlo y solo quedará libre el modo Práctica.
+        Tendrás <strong class="text-amber-300">un único intento</strong> para completar los tres rectángulos en orden: <strong class="text-white">3×5 → 4×5 → 3×10</strong>. Una vez iniciado, el reloj correrá de forma continua hasta que termines.
       </p>
       <div class="flex gap-2.5 mt-5">
         <button id="btn-cancel-challenge" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm font-bold">
@@ -620,7 +620,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { initializeFirestore, collection, doc, getDoc, setDoc, updateDoc, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { initializeFirestore, collection, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, setDoc, updateDoc, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     /**
      * ============================================================================
@@ -648,6 +648,7 @@
     let auth = null;
     let cloudReadyPromise = null;
     let cloudSyncTimeout = null;
+    let isSessionVerifiedWithServer = false;
 
     function normalizeHouseName(rawHouse) {
       const h = String(rawHouse || '').trim().toLowerCase();
@@ -721,26 +722,60 @@
       try { sessionStorage.setItem(LOCAL_RESULTS_KEY, serialized); } catch {}
     }
 
-    function mergeCloudAndLocalResults(cloudDocs) {
-      const localList = getLocalResults();
-      const mapByStudent = new Map();
+    function resetCurrentStudentToPracticeAfterTeacherDelete(notify = true) {
+      if (!state.student || state.student.isTeacherPreview) return;
+      clearTimeout(cloudSyncTimeout);
 
-      for (const item of localList) {
-        if (item && item.studentKey) mapByStudent.set(item.studentKey, item);
+      const hadChallengeState = state.challengeLockedCompleted || state.challengeAttemptStarted || state.mode === 'challenge' || Object.keys(state.placed || {}).length > 0;
+
+      stopTimer();
+      closeVictoryModal();
+      const confirmModal = document.getElementById('challenge-confirm-modal');
+      if (confirmModal) {
+        confirmModal.classList.add('hidden');
+        confirmModal.classList.remove('flex');
       }
+
+      state.challengeLockedCompleted = false;
+      state.challengeAttemptStarted = false;
+      state.challengeStartedAt = 0;
+      state.challengeStepIndex = 0;
+      state.challengeFinalTimeFormatted = '';
+      state.boardLocked = false;
+      state.placed = {};
+      state.elapsedMs = 0;
+      state.mode = 'practice';
+      state.boardSize = state.practiceBoardSize;
+
+      updateChallengeTabAppearance();
+      switchMode('practice');
+      isSessionVerifiedWithServer = true;
+      saveActiveSessionState(false);
+
+      if (notify && hadChallengeState) {
+        showToast('El profesor reinició tu registro. Has vuelto a Modo Práctica y puedes iniciar el Reto de nuevo.', '🔄');
+      }
+    }
+
+    function mergeCloudAndLocalResults(cloudDocs) {
+      const cloudMap = new Map();
       for (const item of cloudDocs) {
-        if (!item || !item.studentKey) continue;
-        const prev = mapByStudent.get(item.studentKey);
-        if (!prev || item.status === 'COMPLETADO' || (item.timestamp || 0) >= (prev.timestamp || 0)) {
-          mapByStudent.set(item.studentKey, item);
+        if (item && item.studentKey) {
+          cloudMap.set(item.studentKey.toLowerCase(), item);
         }
       }
 
-      const merged = Array.from(mapByStudent.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      const merged = Array.from(cloudMap.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
       saveLocalResults(merged);
 
       if (typeof state !== 'undefined' && state.student && !state.student.isTeacherPreview) {
-        syncCurrentStudentChallengeStatus();
+        const currentKey = buildStudentKey(state.student);
+        const cloudRecordForStudent = cloudMap.get(currentKey);
+        if (!cloudRecordForStudent && (state.challengeLockedCompleted || state.challengeAttemptStarted || state.mode === 'challenge')) {
+          resetCurrentStudentToPracticeAfterTeacherDelete(true);
+        } else {
+          syncCurrentStudentChallengeStatus();
+        }
       }
       const dashModal = document.getElementById('teacher-dashboard-modal');
       if (dashModal && !dashModal.classList.contains('hidden')) {
@@ -764,7 +799,6 @@
         }
       }
 
-      // Respaldo si el alumno abrió en el mismo navegador donde tiene bm_users en localStorage
       try {
         const localUsers = JSON.parse(localStorage.getItem('bm_users') || '{}');
         if (localUsers[cleanUser]) {
@@ -780,8 +814,15 @@
       const ready = await ensureFirebaseReady();
       if (ready && db) {
         try {
-          const snap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', cleanUser));
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', cleanUser);
+          let snap;
+          try {
+            snap = await getDocFromServer(docRef);
+          } catch (_) {
+            snap = await getDoc(docRef);
+          }
           if (snap.exists()) return snap.data();
+          return null;
         } catch (err) {
           console.warn('Error leyendo progreso de reto:', err);
         }
@@ -808,7 +849,6 @@
           const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', cleanKey);
           await setDoc(docRef, { ...record, studentKey: cleanKey, _docId: cleanKey }, { merge: true });
 
-          // También guardar resumen dentro del documento del alumno en students/{username}
           const studentRef = doc(db, 'artifacts', appId, 'public', 'data', 'students', cleanKey);
           await updateDoc(studentRef, {
             pentominoStatus: record.status,
@@ -823,14 +863,40 @@
     }
 
     async function deleteStudentRecordByKey(studentKey) {
-      const cleanKey = String(studentKey || '').toLowerCase();
-      const filtered = getLocalResults().filter((r) => r.studentKey !== cleanKey);
+      const cleanKey = String(studentKey || '').trim().toLowerCase();
+      const existingMatches = getLocalResults().filter(
+        (r) => String(r.studentKey || '').trim().toLowerCase() === cleanKey || String(r._docId || '').trim().toLowerCase() === cleanKey
+      );
+      const filtered = getLocalResults().filter(
+        (r) => String(r.studentKey || '').trim().toLowerCase() !== cleanKey && String(r._docId || '').trim().toLowerCase() !== cleanKey
+      );
       saveLocalResults(filtered);
 
       const ready = await ensureFirebaseReady();
       if (ready && db) {
         try {
-          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', cleanKey));
+          const idsToDelete = new Set([cleanKey]);
+          for (const m of existingMatches) {
+            if (m._docId) idsToDelete.add(String(m._docId));
+            if (m.studentKey) idsToDelete.add(String(m.studentKey));
+          }
+
+          // Revisar también todos los documentos en la colección por si el ID tiene mayúsculas o variante
+          try {
+            const colSnap = await getDocsFromServer(collection(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results'));
+            colSnap.forEach((d) => {
+              const data = d.data() || {};
+              const docKey = String(data.studentKey || d.id || '').trim().toLowerCase();
+              if (docKey === cleanKey || String(d.id).trim().toLowerCase() === cleanKey) {
+                idsToDelete.add(d.id);
+              }
+            });
+          } catch (_) {}
+
+          for (const docId of idsToDelete) {
+            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', docId));
+          }
+
           const studentRef = doc(db, 'artifacts', appId, 'public', 'data', 'students', cleanKey);
           await updateDoc(studentRef, {
             pentominoStatus: null,
@@ -843,11 +909,8 @@
         }
       }
 
-      if (state.student && state.student.username === cleanKey) {
-        state.challengeLockedCompleted = false;
-        state.challengeAttemptStarted = false;
-        syncCurrentStudentChallengeStatus();
-        saveActiveSessionState(true);
+      if (state.student && String(state.student.username || '').trim().toLowerCase() === cleanKey) {
+        resetCurrentStudentToPracticeAfterTeacherDelete(true);
       }
     }
 
@@ -868,11 +931,8 @@
         }
       }
 
-      if (state.student) {
-        state.challengeLockedCompleted = false;
-        state.challengeAttemptStarted = false;
-        syncCurrentStudentChallengeStatus();
-        saveActiveSessionState(true);
+      if (state.student && !state.student.isTeacherPreview) {
+        resetCurrentStudentToPracticeAfterTeacherDelete(true);
       }
     }
 
@@ -939,7 +999,7 @@
      * ============================================================================
      */
     const state = {
-      student: null, // { username, group, lastName, firstName, house, isTeacherPreview? }
+      student: null,
       mode: 'practice',
       practiceBoardSize: '3x5',
       challengeStepIndex: 0,
@@ -960,6 +1020,7 @@
         snapValid: false
       },
       elapsedMs: 0,
+      challengeStartedAt: 0,
       timerLastTick: 0,
       timerRunning: false,
       timerInterval: null,
@@ -997,6 +1058,21 @@
       updateChallengeTabAppearance();
     }
 
+    function updatePracticeTabAppearance() {
+      const tabPractice = document.getElementById('tab-practice');
+      const isLockedDuringChallenge = (state.mode === 'challenge' && state.challengeAttemptStarted && !state.challengeLockedCompleted && !(state.student && state.student.isTeacherPreview));
+      if (isLockedDuringChallenge) {
+        tabPractice.innerHTML = '<span>🔒</span><span>PRÁCTICA (Bloqueada en Reto)</span>';
+        tabPractice.className = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 bg-slate-900/60 text-slate-500 border border-slate-800 cursor-not-allowed opacity-70';
+      } else if (state.mode === 'practice') {
+        tabPractice.innerHTML = '<span>🛠️</span><span>PRÁCTICA</span>';
+        tabPractice.className = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 bg-sky-600 text-white shadow';
+      } else {
+        tabPractice.innerHTML = '<span>🛠️</span><span>PRÁCTICA</span>';
+        tabPractice.className = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 text-slate-300 hover:bg-slate-800/80';
+      }
+    }
+
     function updateChallengeTabAppearance() {
       const tabChallenge = document.getElementById('tab-challenge');
       const tabIcon = document.getElementById('tab-challenge-icon');
@@ -1015,14 +1091,18 @@
           tabChallenge.className = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 text-slate-300 hover:bg-slate-800/80';
         }
       }
+      updatePracticeTabAppearance();
     }
 
     /**
      * ============================================================================
-     * AUTO-GUARDADO LOCAL + NUBE Y RESTAURACIÓN AL DAR ACTUALIZAR
+     * AUTO-GUARDADO LOCAL + NUBE Y CRONÓMETRO CONTINUO EN TIEMPO REAL
      * ============================================================================
      */
     function getCurrentElapsedMsLive() {
+      if (state.mode === 'challenge' && state.challengeAttemptStarted && !state.boardLocked && state.challengeStartedAt > 0) {
+        return Math.max(0, Date.now() - state.challengeStartedAt);
+      }
       if (state.timerRunning && !state.boardLocked) {
         return state.elapsedMs + (performance.now() - state.timerLastTick);
       }
@@ -1043,6 +1123,7 @@
         orientations: state.orientations,
         placed: state.placed,
         elapsedMs: getCurrentElapsedMsLive(),
+        challengeStartedAt: state.challengeStartedAt,
         timerWasRunning: state.timerRunning && !state.boardLocked,
         boardLocked: state.boardLocked,
         savedAt: Date.now()
@@ -1068,16 +1149,15 @@
         try { localStorage.setItem(LOCAL_ACTIVE_USER_KEY, state.student.username); } catch {}
         try { sessionStorage.setItem(LOCAL_ACTIVE_USER_KEY, state.student.username); } catch {}
 
-        // Respaldo adicional en window.name para recargas en entornos file://
         try {
           window.name = 'PENTOMINO_BANK_SESSION:' + serialized;
         } catch {}
 
-        // Si el alumno está en medio del Reto Oficial, sincronizar también a Firestore
-        if (state.mode === 'challenge' && state.challengeAttemptStarted && !state.challengeLockedCompleted) {
+        if (state.mode === 'challenge' && state.challengeAttemptStarted && !state.challengeLockedCompleted && isSessionVerifiedWithServer) {
           clearTimeout(cloudSyncTimeout);
           const pushCloud = async () => {
             const key = buildStudentKey(state.student);
+            const liveMs = getCurrentElapsedMsLive();
             const now = new Date();
             const dateFormatted = now.toLocaleString('es-MX', {
               year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
@@ -1091,8 +1171,9 @@
               house: state.student.house,
               attempts: 1,
               status: 'EN CURSO',
-              totalSeconds: Math.floor(getCurrentElapsedMsLive() / 1000),
-              timeFormatted: formatMs(getCurrentElapsedMsLive()),
+              challengeStartedAt: state.challengeStartedAt,
+              totalSeconds: Math.floor(liveMs / 1000),
+              timeFormatted: formatMs(liveMs),
               dateFormatted,
               timestamp: Date.now(),
               progressSnapshot: snapshot
@@ -1181,8 +1262,13 @@
         }
       }
 
-      state.elapsedMs = typeof snap.elapsedMs === 'number' ? snap.elapsedMs : 0;
       state.boardLocked = Boolean(snap.boardLocked);
+      state.challengeStartedAt = Number(snap.challengeStartedAt) || 0;
+      if (state.mode === 'challenge' && state.challengeAttemptStarted && !state.boardLocked && state.challengeStartedAt > 0) {
+        state.elapsedMs = Math.max(0, Date.now() - state.challengeStartedAt);
+      } else {
+        state.elapsedMs = typeof snap.elapsedMs === 'number' ? snap.elapsedMs : 0;
+      }
 
       updateStudentHeaderUI();
       syncCurrentStudentChallengeStatus();
@@ -1204,8 +1290,7 @@
       });
 
       if (state.mode === 'challenge' && !state.challengeLockedCompleted) {
-        tabChallenge.className = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-orange-600 text-slate-950 shadow';
-        tabPractice.className = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 text-slate-300 hover:bg-slate-800/80';
+        updateChallengeTabAppearance();
 
         practiceBar.classList.add('hidden');
         practiceBar.classList.remove('flex');
@@ -1259,11 +1344,8 @@
       modal.classList.remove('hidden');
       modal.classList.add('flex');
       document.getElementById('login-error-msg').classList.add('hidden');
-
-      const savedUser = localStorage.getItem(LOCAL_ACTIVE_USER_KEY) || sessionStorage.getItem(LOCAL_ACTIVE_USER_KEY) || '';
-      if (savedUser) {
-        document.getElementById('input-bank-username').value = savedUser;
-      }
+      document.getElementById('input-bank-username').value = '';
+      document.getElementById('input-bank-password').value = '';
     }
 
     function updateStudentHeaderUI() {
@@ -1322,12 +1404,10 @@
           house: normalizeHouseName(bankData.house)
         };
 
-        // Consultar su historial/avance guardado en Firestore
         const cloudRecord = await fetchPentominoResultFromCloud(rawUser);
         const localSnap = loadSavedSessionSnapshot();
 
         if (cloudRecord && cloudRecord.status === 'COMPLETADO') {
-          // Ya concluyó su único intento: bloquear Reto y abrir directamente Práctica
           state.student = studentProfile;
           state.challengeLockedCompleted = true;
           state.challengeFinalTimeFormatted = cloudRecord.timeFormatted || formatMs((cloudRecord.totalSeconds || 0) * 1000);
@@ -1338,31 +1418,50 @@
           modal.classList.add('hidden');
           modal.classList.remove('flex');
 
+          isSessionVerifiedWithServer = true;
           switchMode('practice');
           saveActiveSessionState(false);
           showToast(`Bienvenido ${studentProfile.firstName}. Tu Reto Oficial ya finalizó (${state.challengeFinalTimeFormatted}). Modo Práctica libre.`, '🏅');
           return;
         }
 
-        // Si tiene un reto EN CURSO guardado en la nube o localmente, restaurarlo tal cual
-        if (cloudRecord && cloudRecord.status === 'EN CURSO' && cloudRecord.progressSnapshot) {
-          applySnapshotToState(cloudRecord.progressSnapshot, studentProfile);
+        if (cloudRecord && (cloudRecord.status === 'EN CURSO' || (cloudRecord.attempts || 0) >= 1)) {
+          if (cloudRecord.progressSnapshot) {
+            applySnapshotToState(cloudRecord.progressSnapshot, studentProfile);
+          } else {
+            // Si el registro existe en la nube como EN CURSO sin snapshot detallado, reconstruir reto en curso
+            const reconstructedSnap = {
+              student: studentProfile,
+              mode: 'challenge',
+              practiceBoardSize: '3x5',
+              challengeStepIndex: 0,
+              challengeAttemptStarted: true,
+              challengeLockedCompleted: false,
+              challengeFinalTimeFormatted: '',
+              boardSize: '3x5',
+              selectedPiece: 'F',
+              orientations: {},
+              placed: {},
+              elapsedMs: (cloudRecord.totalSeconds || 0) * 1000,
+              challengeStartedAt: cloudRecord.challengeStartedAt || (Date.now() - (cloudRecord.totalSeconds || 0) * 1000),
+              timerWasRunning: true,
+              boardLocked: false,
+              savedAt: Date.now()
+            };
+            applySnapshotToState(reconstructedSnap, studentProfile);
+          }
+          isSessionVerifiedWithServer = true;
           saveActiveSessionState(false);
-          showToast(`¡Avance recuperado! Continúas tu Reto en el tablero ${state.boardSize}.`, '🔄');
+          showToast(`¡Reto en curso recuperado! Continúas en el tablero ${state.boardSize} (solo el profesor puede reiniciar el reto).`, '🔒');
           return;
         }
 
-        if (localSnap && localSnap.student && localSnap.student.username === rawUser) {
-          applySnapshotToState(localSnap, studentProfile);
-          saveActiveSessionState(false);
-          showToast(`¡Sesión restaurada! Bienvenido de nuevo, ${studentProfile.firstName}.`, '🔄');
-          return;
-        }
 
-        // Primer ingreso limpio
+
         state.student = studentProfile;
         state.challengeLockedCompleted = false;
         state.challengeAttemptStarted = false;
+        state.challengeStartedAt = 0;
         updateStudentHeaderUI();
         syncCurrentStudentChallengeStatus();
 
@@ -1370,6 +1469,7 @@
         modal.classList.add('hidden');
         modal.classList.remove('flex');
 
+        isSessionVerifiedWithServer = true;
         switchMode('practice');
         saveActiveSessionState(false);
         showToast(`¡Bienvenido/a ${studentProfile.firstName} (${studentProfile.house})!`, '👋');
@@ -1388,6 +1488,7 @@
       state.elapsedMs = 0;
       state.challengeAttemptStarted = false;
       state.challengeLockedCompleted = false;
+      state.challengeStartedAt = 0;
       document.getElementById('student-header-badge').classList.add('hidden');
       document.getElementById('student-header-badge').classList.remove('flex');
       document.getElementById('input-bank-password').value = '';
@@ -1400,6 +1501,11 @@
      * ============================================================================
      */
     function switchMode(newMode) {
+      if (newMode === 'practice' && state.mode === 'challenge' && state.challengeAttemptStarted && !state.challengeLockedCompleted && !(state.student && state.student.isTeacherPreview)) {
+        showToast('No puedes regresar a Práctica mientras el Reto Oficial está en curso.', '🔒');
+        return;
+      }
+
       if (newMode === 'challenge' && state.challengeLockedCompleted) {
         showToast(`Ya completaste tu intento único del Reto (${state.challengeFinalTimeFormatted}). Solo queda libre Práctica.`, '🔒');
         return;
@@ -1429,9 +1535,6 @@
         state.boardSize = state.practiceBoardSize;
         setupSingleBoard(true);
       } else {
-        tabChallenge.className = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-orange-600 text-slate-950 shadow';
-        tabPractice.className = 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 text-slate-300 hover:bg-slate-800/80';
-
         practiceBar.classList.add('hidden');
         practiceBar.classList.remove('flex');
         challengeBar.classList.remove('hidden');
@@ -1442,6 +1545,7 @@
         attemptsDivider.classList.remove('hidden');
 
         startOfficialChallengeAttempt();
+        updateChallengeTabAppearance();
       }
       saveActiveSessionState(false);
     }
@@ -1449,6 +1553,7 @@
     async function startOfficialChallengeAttempt() {
       state.challengeStepIndex = 0;
       state.challengeAttemptStarted = true;
+      state.challengeStartedAt = Date.now();
       state.boardSize = CHALLENGE_SEQUENCE[0];
       updateChallengeStepperUI();
       setupSingleBoard(true);
@@ -1470,6 +1575,7 @@
           house: state.student.house,
           attempts: 1,
           status: 'EN CURSO',
+          challengeStartedAt: state.challengeStartedAt,
           totalSeconds: 0,
           timeFormatted: '00:00',
           dateFormatted,
@@ -1501,15 +1607,57 @@
     }
 
     document.getElementById('tab-practice').addEventListener('click', () => {
+      if (state.mode === 'challenge' && state.challengeAttemptStarted && !state.challengeLockedCompleted && !(state.student && state.student.isTeacherPreview)) {
+        showToast('No puedes cambiar a Práctica mientras tu Reto Oficial está en curso.', '🔒');
+        return;
+      }
       if (state.mode !== 'practice') switchMode('practice');
     });
 
-    document.getElementById('tab-challenge').addEventListener('click', () => {
+    document.getElementById('tab-challenge').addEventListener('click', async () => {
       if (state.challengeLockedCompleted) {
         showToast(`Reto Oficial ya finalizado en ${state.challengeFinalTimeFormatted}. Solo queda libre Práctica.`, '🔒');
         return;
       }
       if (state.mode === 'challenge') return;
+
+      if (state.student && !state.student.isTeacherPreview) {
+        const existingRec = await fetchPentominoResultFromCloud(state.student.username);
+        if (existingRec && existingRec.status === 'COMPLETADO') {
+          state.challengeLockedCompleted = true;
+          state.challengeFinalTimeFormatted = existingRec.timeFormatted || '';
+          updateChallengeTabAppearance();
+          showToast(`Reto Oficial ya finalizado en ${state.challengeFinalTimeFormatted}. Solo el profesor puede reiniciar tu intento.`, '🔒');
+          return;
+        }
+        if (existingRec && existingRec.status === 'EN CURSO') {
+          if (existingRec.progressSnapshot) {
+            applySnapshotToState(existingRec.progressSnapshot, state.student);
+          } else {
+            applySnapshotToState({
+              student: state.student,
+              mode: 'challenge',
+              practiceBoardSize: state.practiceBoardSize,
+              challengeStepIndex: 0,
+              challengeAttemptStarted: true,
+              challengeLockedCompleted: false,
+              challengeFinalTimeFormatted: '',
+              boardSize: '3x5',
+              selectedPiece: 'F',
+              orientations: {},
+              placed: {},
+              elapsedMs: (existingRec.totalSeconds || 0) * 1000,
+              challengeStartedAt: existingRec.challengeStartedAt || (Date.now() - (existingRec.totalSeconds || 0) * 1000),
+              timerWasRunning: true,
+              boardLocked: false,
+              savedAt: Date.now()
+            }, state.student);
+          }
+          showToast('Reto en curso restaurado. Solo el profesor puede reiniciar tu intento.', '🔒');
+          return;
+        }
+      }
+
       const modal = document.getElementById('challenge-confirm-modal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -1521,10 +1669,27 @@
       modal.classList.remove('flex');
     });
 
-    document.getElementById('btn-start-challenge-now').addEventListener('click', () => {
+    document.getElementById('btn-start-challenge-now').addEventListener('click', async () => {
       const modal = document.getElementById('challenge-confirm-modal');
       modal.classList.add('hidden');
       modal.classList.remove('flex');
+
+      if (state.student && !state.student.isTeacherPreview) {
+        const existingRec = await fetchPentominoResultFromCloud(state.student.username);
+        if (existingRec && (existingRec.status === 'COMPLETADO' || existingRec.status === 'EN CURSO')) {
+          if (existingRec.status === 'COMPLETADO') {
+            state.challengeLockedCompleted = true;
+            state.challengeFinalTimeFormatted = existingRec.timeFormatted || '';
+            updateChallengeTabAppearance();
+            showToast('Tu intento único ya fue registrado. Solo el profesor puede eliminarlo para reiniciar.', '🔒');
+          } else if (existingRec.progressSnapshot) {
+            applySnapshotToState(existingRec.progressSnapshot, state.student);
+            showToast('Ya tenías un reto en curso; se restauró tu avance y reloj.', '🔒');
+          }
+          return;
+        }
+      }
+
       switchMode('challenge');
     });
 
@@ -1568,10 +1733,17 @@
       if (state.timerRunning || state.boardLocked) return;
       state.timerRunning = true;
       state.timerLastTick = performance.now();
+      if (state.mode === 'challenge' && !state.challengeStartedAt) {
+        state.challengeStartedAt = Date.now() - state.elapsedMs;
+      }
       state.timerInterval = setInterval(() => {
         if (state.timerRunning && !state.boardLocked) {
           const now = performance.now();
-          state.elapsedMs += (now - state.timerLastTick);
+          if (state.mode === 'challenge' && state.challengeStartedAt > 0) {
+            state.elapsedMs = Math.max(0, Date.now() - state.challengeStartedAt);
+          } else {
+            state.elapsedMs += (now - state.timerLastTick);
+          }
           state.timerLastTick = now;
           updateMetricsUI();
         }
@@ -1589,7 +1761,9 @@
     }
 
     function stopTimer() {
-      if (state.timerRunning) {
+      if (state.mode === 'challenge' && state.challengeStartedAt > 0) {
+        state.elapsedMs = Math.max(0, Date.now() - state.challengeStartedAt);
+      } else if (state.timerRunning) {
         state.elapsedMs += (performance.now() - state.timerLastTick);
       }
       state.timerRunning = false;
@@ -1811,7 +1985,6 @@
         return;
       }
 
-      // MODO RETO OFICIAL
       if (state.challengeStepIndex < CHALLENGE_SEQUENCE.length - 1) {
         const finishedSize = state.boardSize;
         state.challengeStepIndex++;
@@ -2803,25 +2976,13 @@
       }
     }, 1000);
 
-    // Arranque inmediato: si había sesión activa en este navegador, restaurarla; si no, pedir usuario y contraseña del Banco
     (async function bootApp() {
-      const savedSnap = loadSavedSessionSnapshot();
-      if (savedSnap && savedSnap.student && savedSnap.student.username) {
-        applySnapshotToState(savedSnap);
-        showToast(`Sesión restaurada: ${savedSnap.student.firstName} ${savedSnap.student.lastName}`, '🔄');
-        // Verificar en segundo plano con Firestore por si el reto ya figuraba como completado
-        const cloudRec = await fetchPentominoResultFromCloud(savedSnap.student.username);
-        if (cloudRec && cloudRec.status === 'COMPLETADO') {
-          state.challengeLockedCompleted = true;
-          state.challengeFinalTimeFormatted = cloudRec.timeFormatted || '';
-          updateChallengeTabAppearance();
-          if (state.mode === 'challenge') switchMode('practice');
-        }
-      } else {
-        setupSingleBoard(true);
-        openStudentModal();
-        ensureFirebaseReady();
-      }
+      // Al recargar o abrir la página, siempre solicitar inicio de sesión
+      clearActiveSessionState();
+      isSessionVerifiedWithServer = false;
+      setupSingleBoard(true);
+      openStudentModal();
+      ensureFirebaseReady();
     })();
   </script>
 </body>
