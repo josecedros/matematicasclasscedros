@@ -1838,6 +1838,34 @@
 
 
 
+        if (!cloudRecord && localSnap && localSnap.student && String(localSnap.student.username || '').trim().toLowerCase() === rawUser) {
+          if (localSnap.challengeLockedCompleted) {
+            state.student = studentProfile;
+            state.challengeLockedCompleted = true;
+            state.challengeFinalTimeFormatted = localSnap.challengeFinalTimeFormatted || '';
+            updateStudentHeaderUI();
+            updateChallengeTabAppearance();
+            const modal = document.getElementById('student-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            isSessionVerifiedWithServer = true;
+            switchMode('practice');
+            saveActiveSessionState(false);
+            showToast(`Bienvenido ${studentProfile.firstName}. Tu Reto Oficial ya finalizó (${state.challengeFinalTimeFormatted}).`, '🏅');
+            return;
+          }
+          if (localSnap.mode === 'challenge' && localSnap.challengeAttemptStarted) {
+            const locksNow = getGroupLocks();
+            if (!locksNow[studentProfile.group]) {
+              applySnapshotToState(localSnap, studentProfile);
+              isSessionVerifiedWithServer = true;
+              saveActiveSessionState(true);
+              showToast(`¡Reto en curso recuperado! Continúas en el tablero ${state.boardSize} con tu tiempo guardado (${formatMs(state.elapsedMs)}).`, '⏱️');
+              return;
+            }
+          }
+        }
+
         state.student = studentProfile;
         state.challengeLockedCompleted = false;
         state.challengeAttemptStarted = false;
@@ -3479,11 +3507,65 @@
     }, 1000);
 
     (async function bootApp() {
-      // Al recargar o abrir la página, limpiar cachés locales y siempre consultar el servidor
+      setupSingleBoard(true);
+      const savedSnap = loadSavedSessionSnapshot();
+
+      if (savedSnap && savedSnap.student && savedSnap.student.username && !savedSnap.student.isTeacherPreview) {
+        const studentProfile = {
+          ...savedSnap.student,
+          username: String(savedSnap.student.username).trim().toLowerCase(),
+          group: normalizeGroupName(savedSnap.student.group)
+        };
+
+        // Aplicar de inmediato el estado guardado para que no parpadee el modal de login al recargar
+        applySnapshotToState(savedSnap, studentProfile);
+        isSessionVerifiedWithServer = true;
+        startLiveSyncLoop();
+
+        try {
+          await fetchGroupLocksFromCloud();
+          const cloudRecord = await fetchPentominoResultFromCloud(studentProfile.username);
+
+          if (cloudRecord && cloudRecord.status === 'COMPLETADO') {
+            state.challengeLockedCompleted = true;
+            state.challengeFinalTimeFormatted = cloudRecord.timeFormatted || formatMs((cloudRecord.totalSeconds || 0) * 1000);
+            updateChallengeTabAppearance();
+            if (state.mode === 'challenge') {
+              switchMode('practice');
+            }
+            saveActiveSessionState(false);
+          } else if (cloudRecord && (cloudRecord.status === 'EN CURSO' || (cloudRecord.attempts || 0) >= 1)) {
+            const locksNow = getGroupLocks();
+            if (locksNow[studentProfile.group]) {
+              handleForcedChallengeLockForActiveStudent();
+            } else {
+              const cloudSnap = parseSnapshotFromRecord(cloudRecord);
+              // Usar el snapshot más reciente o completo entre nube y local
+              if (cloudSnap && (!savedSnap.savedAt || (cloudSnap.savedAt && cloudSnap.savedAt > savedSnap.savedAt))) {
+                applySnapshotToState(cloudSnap, studentProfile);
+              }
+              saveActiveSessionState(true);
+              showToast(`Avance restaurado en ${state.boardSize} (${formatMs(state.elapsedMs)}).`, '⏱️');
+            }
+          } else if (state.mode === 'challenge' && state.challengeAttemptStarted) {
+            // Si estaba en reto localmente, verificar que el grupo no esté bloqueado y re-sincronizar con la nube
+            const locksNow = getGroupLocks();
+            if (locksNow[studentProfile.group]) {
+              handleForcedChallengeLockForActiveStudent();
+            } else {
+              saveActiveSessionState(true);
+              showToast(`Reto restaurado en ${state.boardSize} (${formatMs(state.elapsedMs)}).`, '⏱️');
+            }
+          }
+        } catch (err) {
+          console.warn('Error verificando sesión restaurada con servidor:', err);
+        }
+        return;
+      }
+
       clearActiveSessionState();
       saveLocalResults([]);
       isSessionVerifiedWithServer = false;
-      setupSingleBoard(true);
       openStudentModal();
       await fetchGroupLocksFromCloud();
       startLiveSyncLoop();
