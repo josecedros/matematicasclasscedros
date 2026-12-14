@@ -1169,15 +1169,23 @@
       const ready = await ensureFirebaseReady();
       if (ready && db) {
         try {
+          const snapshotJson = serializeSnapshotForFirestore(record.progressSnapshot);
+          const firestorePayload = {
+            ...record,
+            studentKey: cleanKey,
+            _docId: cleanKey,
+            progressSnapshot: null,
+            progressSnapshotJson: snapshotJson
+          };
           const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', cleanKey);
-          await setDoc(docRef, { ...record, studentKey: cleanKey, _docId: cleanKey }, { merge: true });
+          await setDoc(docRef, firestorePayload, { merge: true });
 
           const studentRef = doc(db, 'artifacts', appId, 'public', 'data', 'students', cleanKey);
           await updateDoc(studentRef, {
             pentominoStatus: record.status,
             pentominoTimeFormatted: record.timeFormatted || '—',
             pentominoTotalSeconds: record.totalSeconds || 0,
-            pentominoProgress: record.progressSnapshot || null
+            pentominoProgressJson: snapshotJson
           }).catch(() => {});
           return { cloudSaved: true };
         } catch (err) {
@@ -1438,6 +1446,28 @@
         return state.elapsedMs + (performance.now() - state.timerLastTick);
       }
       return state.elapsedMs;
+    }
+
+    function serializeSnapshotForFirestore(snapshot) {
+      if (!snapshot) return null;
+      try {
+        return JSON.stringify(snapshot);
+      } catch {
+        return null;
+      }
+    }
+
+    function parseSnapshotFromRecord(record) {
+      if (!record) return null;
+      if (typeof record.progressSnapshotJson === 'string' && record.progressSnapshotJson.trim()) {
+        try {
+          return JSON.parse(record.progressSnapshotJson);
+        } catch {}
+      }
+      if (record.progressSnapshot && typeof record.progressSnapshot === 'object') {
+        return record.progressSnapshot;
+      }
+      return null;
     }
 
     function buildProgressSnapshot() {
@@ -1782,8 +1812,9 @@
             }
             return;
           }
-          if (cloudRecord.progressSnapshot) {
-            applySnapshotToState(cloudRecord.progressSnapshot, studentProfile);
+          const parsedSnap = parseSnapshotFromRecord(cloudRecord);
+          if (parsedSnap) {
+            applySnapshotToState(parsedSnap, studentProfile);
           } else {
             // Si el registro existe en la nube como EN CURSO sin snapshot detallado, reconstruir reto en curso
             const reconstructedSnap = {
@@ -2007,8 +2038,9 @@
           return;
         }
         if (existingRec && existingRec.status === 'EN CURSO') {
-          if (existingRec.progressSnapshot) {
-            applySnapshotToState(existingRec.progressSnapshot, state.student);
+          const parsedSnap = parseSnapshotFromRecord(existingRec);
+          if (parsedSnap) {
+            applySnapshotToState(parsedSnap, state.student);
           } else {
             applySnapshotToState({
               student: state.student,
@@ -2085,9 +2117,12 @@
             state.challengeFinalTimeFormatted = existingRec.timeFormatted || '';
             updateChallengeTabAppearance();
             showToast('Tu intento único ya fue registrado. Solo el profesor puede eliminarlo para reiniciar.', '🔒');
-          } else if (existingRec.progressSnapshot) {
-            applySnapshotToState(existingRec.progressSnapshot, state.student);
-            showToast('Ya tenías un reto en curso; se restauró tu avance y reloj.', '🔒');
+          } else {
+            const parsedSnap = parseSnapshotFromRecord(existingRec);
+            if (parsedSnap) {
+              applySnapshotToState(parsedSnap, state.student);
+              showToast('Ya tenías un reto en curso; se restauró tu avance y reloj.', '🔒');
+            }
           }
           return;
         }
