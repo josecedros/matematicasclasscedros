@@ -1391,16 +1391,81 @@
       const existing = getLocalResults();
       saveLocalResults([]);
 
+      const idsToDelete = new Set();
+      const usernamesToClean = new Set();
+
+      for (const item of existing) {
+        if (item._docId && item._docId !== 'config_group_locks') {
+          idsToDelete.add(String(item._docId));
+        }
+        if (item.studentKey && item.studentKey !== 'config_group_locks') {
+          const cleanK = String(item.studentKey).trim().toLowerCase();
+          idsToDelete.add(cleanK);
+          usernamesToClean.add(cleanK);
+        }
+        if (item.username) {
+          usernamesToClean.add(String(item.username).trim().toLowerCase());
+        }
+      }
+
+      // Limpiar respaldos locales por usuario en el navegador actual
+      try {
+        const keysToRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(LOCAL_USER_BACKUP_PREFIX)) {
+            keysToRemove.push(k);
+          }
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+      } catch (_) {}
+
       const ready = await ensureFirebaseReady();
       if (ready && db) {
         try {
-          for (const item of existing) {
-            if (item.studentKey && item.studentKey !== 'config_group_locks') {
-              await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', item.studentKey));
-            }
+          // Consultar directamente el servidor de Firestore para obtener TODOS los IDs reales de documentos
+          const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results');
+          let colSnap;
+          try {
+            colSnap = await getDocsFromServer(colRef);
+          } catch (_) {
+            colSnap = await getDocs(colRef);
           }
+
+          colSnap.forEach((d) => {
+            if (d.id === 'config_group_locks') return;
+            idsToDelete.add(d.id);
+            const data = d.data() || {};
+            const k1 = String(data.studentKey || '').trim().toLowerCase();
+            const k2 = String(data.username || '').trim().toLowerCase();
+            if (k1) usernamesToClean.add(k1);
+            if (k2) usernamesToClean.add(k2);
+          });
+
+          // Eliminar todos los documentos de resultados en paralelo
+          const deletePromises = Array.from(idsToDelete).map((docId) =>
+            deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pentomino_reto_results', docId))
+          );
+          await Promise.all(deletePromises);
+
+          // Limpiar los campos de progreso en la colección students
+          const studentCleanupPromises = Array.from(usernamesToClean).map((uname) =>
+            updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'students', uname), {
+              pentominoStatus: null,
+              pentominoTimeFormatted: null,
+              pentominoTotalSeconds: null,
+              pentominoProgress: null,
+              pentominoProgressJson: null
+            }).catch(() => {})
+          );
+          await Promise.all(studentCleanupPromises);
+
+          // Forzar lectura fresca del servidor y vaciar caché local nuevamente
+          saveLocalResults([]);
+          await pullAllResultsFromServerNow();
         } catch (err) {
           console.warn('Error al limpiar registros en nube:', err);
+          throw err;
         }
       }
 
@@ -3730,6 +3795,7 @@
     let clearConfirmArmed = false;
     let clearConfirmTimer = null;
     document.getElementById('btn-clear-records').addEventListener('click', async () => {
+      const btn = document.getElementById('btn-clear-records');
       const label = document.getElementById('btn-clear-records-label');
       if (!clearConfirmArmed) {
         clearConfirmArmed = true;
@@ -3743,10 +3809,20 @@
 
       clearTimeout(clearConfirmTimer);
       clearConfirmArmed = false;
-      label.textContent = 'Borrar todo';
-      await clearAllStoredResults();
-      renderTeacherDashboard();
-      showToast('Todos los registros han sido eliminados', '🗑️');
+      btn.disabled = true;
+      label.textContent = 'Borrando de la nube...';
+
+      try {
+        await clearAllStoredResults();
+        renderTeacherDashboard();
+        showToast('Todos los registros han sido eliminados permanentemente de la nube', '🗑️');
+      } catch (err) {
+        const errCode = err?.code || lastFirebaseErrorCode || 'permisos/red';
+        showToast(`Error al borrar en Firestore (${errCode}). Verifica que estés autenticado como profesor.`, '⚠️');
+      } finally {
+        btn.disabled = false;
+        label.textContent = 'Borrar todo';
+      }
     });
 
     function launchConfetti(count = 100) {
