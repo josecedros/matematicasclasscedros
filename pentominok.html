@@ -16,10 +16,10 @@
     --green: #22c55e;
     --red: #ef4444;
     --amber: #f59e0b;
-    --kodiak: #f97316;
-    --grizzlie: #ef4444;
+    --kodiak: #ef4444;
+    --grizzlie: #22c55e;
     --polar: #38bdf8;
-    --pardo: #a855f7;
+    --pardo: #b8860b;
   }
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
   body {
@@ -153,8 +153,21 @@
   .piece-card {
     background: #0f172a; border: 2px solid var(--border); border-radius: 12px;
     padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px;
-    cursor: pointer; transition: border-color .12s, transform .1s; min-height: 82px; justify-content: center;
+    cursor: grab; transition: border-color .12s, transform .1s; min-height: 82px; justify-content: center;
+    touch-action: none;
   }
+  .piece-card:active { cursor: grabbing; }
+  .drag-ghost {
+    position: fixed; pointer-events: none; z-index: 9999;
+    transform: translate(-50%, -85%); opacity: 0.92;
+    filter: drop-shadow(0 8px 16px rgba(0,0,0,.55));
+    display: grid; gap: 2px;
+  }
+  .drag-ghost .g-cell {
+    width: 28px; height: 28px; border-radius: 6px;
+    border: 1px solid rgba(255,255,255,.55);
+  }
+  @media (max-width: 560px) { .drag-ghost .g-cell { width: 20px; height: 20px; border-radius: 4px; } }
   .piece-card.selected { border-color: var(--accent); background: rgba(56,189,248,.12); transform: translateY(-2px); }
   .piece-card.placed { opacity: 0.32; }
   .piece-label { font-size: 11px; font-weight: 800; }
@@ -244,10 +257,10 @@
     <h1>Selecciona tu Casa</h1>
     <p>Elige tu casa para comenzar. ¡Completa la figura con las 12 piezas antes de que termine el tiempo!</p>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px;" id="house-selector">
-      <button type="button" class="btn btn-secondary house-pick-btn" data-house="KODIAK" style="padding:18px 12px; font-size:16px; border:2px solid var(--kodiak); background:rgba(249,115,22,.12);">🟠 KODIAK</button>
-      <button type="button" class="btn btn-secondary house-pick-btn" data-house="GRIZZLIE" style="padding:18px 12px; font-size:16px; border:2px solid var(--grizzlie); background:rgba(239,68,68,.12);">🔴 GRIZZLIE</button>
-      <button type="button" class="btn btn-secondary house-pick-btn" data-house="POLAR" style="padding:18px 12px; font-size:16px; border:2px solid var(--polar); background:rgba(56,189,248,.12);">🔵 POLAR</button>
-      <button type="button" class="btn btn-secondary house-pick-btn" data-house="PARDO" style="padding:18px 12px; font-size:16px; border:2px solid var(--pardo); background:rgba(168,85,247,.12);">🟣 PARDO</button>
+      <button type="button" class="btn btn-secondary house-pick-btn" data-house="KODIAK" style="padding:18px 12px; font-size:16px; border:2px solid var(--kodiak); background:rgba(239,68,68,.14);">🔴 KODIAK</button>
+      <button type="button" class="btn btn-secondary house-pick-btn" data-house="GRIZZLIE" style="padding:18px 12px; font-size:16px; border:2px solid var(--grizzlie); background:rgba(34,197,94,.14);">🟢 GRIZZLIE</button>
+      <button type="button" class="btn btn-secondary house-pick-btn" data-house="POLAR" style="padding:18px 12px; font-size:16px; border:2px solid var(--polar); background:rgba(56,189,248,.14);">🔵 POLAR</button>
+      <button type="button" class="btn btn-secondary house-pick-btn" data-house="PARDO" style="padding:18px 12px; font-size:16px; border:2px solid var(--pardo); background:rgba(184,134,11,.18);">🟤 PARDO</button>
     </div>
     <button id="btn-start" class="btn btn-primary">Comenzar Reto (3:00)</button>
     <div id="login-error" class="msg-error hidden"></div>
@@ -275,7 +288,7 @@
           <button id="btn-clear" class="btn btn-danger">Limpiar</button>
         </div>
         <div style="font-size:12px; color:var(--muted); text-align:center;">
-          Toca una pieza y luego el tablero (se autoajusta al espacio cercano). Atajos: <strong>R</strong> rotar, <strong>E</strong> espejo, <strong>clic derecho</strong> rotar.
+          Arrastra una pieza al tablero o tócala y luego pulsa el espacio (se autoajusta). Atajos: <strong>R</strong> rotar, <strong>E</strong> espejo.
         </div>
       </div>
       <div>
@@ -608,6 +621,73 @@
       }
     }
   }
+  let draggingPiece = null;
+  let dragGhostEl = null;
+
+  function createDragGhost(pid) {
+    removeDragGhost();
+    const shape = getTransformed(pid, pieceRot, pieceFlip);
+    const maxX = Math.max(...shape.map(c => c[0])) + 1;
+    const maxY = Math.max(...shape.map(c => c[1])) + 1;
+    const g = document.createElement("div");
+    g.className = "drag-ghost";
+    g.style.gridTemplateColumns = "repeat(" + maxX + ", auto)";
+    for (let y = 0; y < maxY; y++) {
+      for (let x = 0; x < maxX; x++) {
+        const c = document.createElement("div");
+        c.className = "g-cell";
+        if (shape.some(p => p[0] === x && p[1] === y)) c.style.background = PIECE_COLORS[pid];
+        else c.style.visibility = "hidden";
+        g.appendChild(c);
+      }
+    }
+    document.body.appendChild(g);
+    dragGhostEl = g;
+  }
+
+  function removeDragGhost() {
+    if (dragGhostEl) { dragGhostEl.remove(); dragGhostEl = null; }
+  }
+
+  function getCellFromPoint(clientX, clientY) {
+    if (dragGhostEl) dragGhostEl.style.visibility = "hidden";
+    const el = document.elementFromPoint(clientX, clientY);
+    if (dragGhostEl) dragGhostEl.style.visibility = "visible";
+    if (!el) return null;
+    const cell = el.closest(".cell[data-x][data-y]");
+    if (!cell || cell.classList.contains("void")) return null;
+    return [parseInt(cell.dataset.x, 10), parseInt(cell.dataset.y, 10)];
+  }
+
+  function onGlobalPointerMove(e) {
+    if (!draggingPiece) return;
+    if (dragGhostEl) {
+      dragGhostEl.style.left = e.clientX + "px";
+      dragGhostEl.style.top = e.clientY + "px";
+    }
+    const cell = getCellFromPoint(e.clientX, e.clientY);
+    hoverCell = cell;
+    updatePreview();
+  }
+
+  function onGlobalPointerUp(e) {
+    if (!draggingPiece) return;
+    const pid = draggingPiece;
+    draggingPiece = null;
+    window.removeEventListener("pointermove", onGlobalPointerMove);
+    window.removeEventListener("pointerup", onGlobalPointerUp);
+    window.removeEventListener("pointercancel", onGlobalPointerUp);
+    const cell = getCellFromPoint(e.clientX, e.clientY);
+    removeDragGhost();
+    if (cell) {
+      selectedPiece = pid;
+      tryPlaceAt(cell[0], cell[1]);
+    } else {
+      hoverCell = null;
+      updatePreview();
+    }
+  }
+
   function renderTray() {
     const tray = document.getElementById("tray");
     tray.innerHTML = "";
@@ -616,9 +696,21 @@
       const isSel = selectedPiece === pid;
       const card = document.createElement("div");
       card.className = "piece-card" + (isSel ? " selected" : "") + (isPlaced ? " placed" : "");
-      card.addEventListener("click", () => {
+      card.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        e.preventDefault();
         if (isPlaced) removePiece(pid);
-        selectedPiece = pid; renderTray(); renderBoard();
+        selectedPiece = pid;
+        draggingPiece = pid;
+        renderTray();
+        createDragGhost(pid);
+        if (dragGhostEl) {
+          dragGhostEl.style.left = e.clientX + "px";
+          dragGhostEl.style.top = e.clientY + "px";
+        }
+        window.addEventListener("pointermove", onGlobalPointerMove);
+        window.addEventListener("pointerup", onGlobalPointerUp);
+        window.addEventListener("pointercancel", onGlobalPointerUp);
       });
       const shape = getTransformed(pid, isSel ? pieceRot : 0, isSel ? pieceFlip : false);
       const maxX = Math.max(...shape.map(c => c[0])) + 1;
