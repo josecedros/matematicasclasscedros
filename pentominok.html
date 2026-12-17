@@ -277,14 +277,14 @@
     <div class="game-top">
       <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <div class="chip" id="chip-house">Casa: -</div>
-        <div class="chip" id="chip-board">Reto: CANGURO (60 celdas)</div>
+        <div class="chip" id="chip-board">Reto: -</div>
         <div class="chip" id="chip-progress">Piezas: 0/12</div>
       </div>
       <button type="button" id="btn-quit-home" class="btn btn-secondary" style="padding:7px 14px; font-size:13px; border-color:rgba(239,68,68,.55); color:#fca5a5;">↩ Regresar a inicio</button>
     </div>
     <div class="panel game-grid">
       <div class="board-wrap">
-        <h2 class="board-title" id="board-title">Tablero Canguro (15×13 · 12 piezas)</h2>
+        <h2 class="board-title" id="board-title">Tablero</h2>
         <div id="board" class="board"></div>
         <div class="controls-row">
           <button id="btn-rotate" class="btn btn-secondary">↻ Rotar 90°</button>
@@ -463,6 +463,35 @@
   function saveData() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(attempts)); } catch (e) {}
   }
+  const BAG_KEY = STORAGE_KEY + "_board_bag";
+  const LAST_BOARD_KEY = STORAGE_KEY + "_last_board";
+  function nextBoardFromBag() {
+    let bag = [];
+    let last = "";
+    try {
+      const raw = localStorage.getItem(BAG_KEY);
+      if (raw) bag = JSON.parse(raw);
+      last = localStorage.getItem(LAST_BOARD_KEY) || "";
+    } catch (e) { bag = []; }
+    const keys = Object.keys(BOARDS);
+    bag = Array.isArray(bag) ? bag.filter(k => keys.includes(k)) : [];
+    if (bag.length === 0) {
+      bag = keys.slice();
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [bag[i], bag[j]] = [bag[j], bag[i]];
+      }
+      if (bag.length > 1 && bag[0] === last) {
+        [bag[0], bag[1]] = [bag[1], bag[0]];
+      }
+    }
+    const chosen = bag.shift();
+    try {
+      localStorage.setItem(BAG_KEY, JSON.stringify(bag));
+      localStorage.setItem(LAST_BOARD_KEY, chosen);
+    } catch (e) {}
+    return chosen;
+  }
   function normCells(cells) {
     let minX = Math.min(...cells.map(c => c[0]));
     let minY = Math.min(...cells.map(c => c[1]));
@@ -521,8 +550,7 @@
     selectedPiece = PIECE_IDS[0]; pieceRot = 0; pieceFlip = false; hoverCell = null;
     remainingSec = TIME_LIMIT_SEC; startTimeMs = Date.now();
     document.getElementById("chip-house").textContent = "Casa: " + currentAttempt.house;
-    const boardKeys = Object.keys(BOARDS);
-    const randomKey = boardKeys[Math.floor(Math.random() * boardKeys.length)];
+    const randomKey = nextBoardFromBag();
     currentAttempt.board = BOARDS[randomKey].name;
     setBoard(randomKey);
     updateProgressChip(); renderBoard(); renderTray(); showView("game"); startTimer();
