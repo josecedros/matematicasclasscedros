@@ -275,9 +275,12 @@
 
   <section id="view-game" class="hidden">
     <div class="game-top">
-      <div class="chip" id="chip-house">Casa: -</div>
-      <div class="chip" id="chip-board">Reto: CANGURO (60 celdas)</div>
-      <div class="chip" id="chip-progress">Piezas: 0/12</div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <div class="chip" id="chip-house">Casa: -</div>
+        <div class="chip" id="chip-board">Reto: CANGURO (60 celdas)</div>
+        <div class="chip" id="chip-progress">Piezas: 0/12</div>
+      </div>
+      <button type="button" id="btn-quit-home" class="btn btn-secondary" style="padding:7px 14px; font-size:13px; border-color:rgba(239,68,68,.55); color:#fca5a5;">↩ Regresar a inicio</button>
     </div>
     <div class="panel game-grid">
       <div class="board-wrap">
@@ -795,6 +798,29 @@
     placedPieces = {}; placedOrder = []; selectedPiece = PIECE_IDS[0];
     if (currentAttempt) { currentAttempt.completed = 0; saveData(); }
     updateProgressChip(); renderTray(); renderBoard();
+  });
+  document.getElementById("btn-quit-home").addEventListener("click", () => {
+    if (!confirm("¿Seguro que quieres regresar al inicio? Perderás este intento de tu casa.")) return;
+    stopTimer();
+    removeDragGhost();
+    draggingPiece = null;
+    if (currentAttempt) {
+      currentAttempt.timeSec = Math.min(TIME_LIMIT_SEC, Math.floor((Date.now() - startTimeMs) / 1000));
+      currentAttempt.completed = Object.keys(placedPieces).length;
+      currentAttempt.won = false;
+      currentAttempt.coins = 0;
+    }
+    saveData();
+    updateScoreboard();
+    currentAttempt = null;
+    selectedHouse = null;
+    document.querySelectorAll(".house-pick-btn").forEach(b => {
+      b.style.opacity = "1";
+      b.style.transform = "scale(1)";
+      b.style.boxShadow = "none";
+    });
+    document.getElementById("login-error").classList.add("hidden");
+    showView("login");
   });
   document.getElementById("btn-back-kiosk").addEventListener("click", () => {
     currentAttempt = null;
