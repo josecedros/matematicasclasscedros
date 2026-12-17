@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Pentominó Kiosco · Reto Canguro (120 Tickets)</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --card: #131c31;
+    --card-2: #1a2642;
+    --border: #2a3b61;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --kodiak: #f97316;
+    --grizzlie: #ef4444;
+    --polar: #38bdf8;
+    --pardo: #a855f7;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: radial-gradient(circle at top, #172554 0%, #0b1120 65%);
+    color: var(--text); min-height: 100vh; display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 20px; background: rgba(11,17,32,.92); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 40;
+  }
+  .logo-wrap {
+    display: flex; align-items: center; gap: 12px; cursor: pointer; position: relative;
+  }
+  .logo-badge {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: linear-gradient(135deg, #38bdf8, #6366f1);
+    display: grid; place-items: center; font-size: 22px; font-weight: 800;
+    position: relative; overflow: hidden;
+  }
+  .logo-progress {
+    position: absolute; bottom: 0; left: 0; height: 4px; width: 0%;
+    background: #facc15; transition: width 0.05s linear;
+  }
+  .logo-title { font-size: 18px; font-weight: 800; letter-spacing: .5px; line-height: 1.1; }
+  .logo-sub { font-size: 11px; color: var(--muted); }
+  .timer-pill {
+    font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;
+    padding: 6px 16px; border-radius: 999px; background: #0f172a;
+    border: 2px solid var(--border); color: var(--accent);
+  }
+  .timer-pill.urgent { border-color: var(--red); color: var(--red); animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
+  main { flex: 1; padding: 16px; max-width: 1220px; width: 100%; margin: 0 auto; }
+  .hidden { display: none !important; }
+
+  .scoreboard {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px;
+  }
+  @media (max-width: 720px) { .scoreboard { grid-template-columns: repeat(2, 1fr); } }
+  .house-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 14px; text-align: center; position: relative; overflow: hidden;
+  }
+  .house-card::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 5px; }
+  .house-card.KODIAK::before { background: var(--kodiak); }
+  .house-card.GRIZZLIE::before { background: var(--grizzlie); }
+  .house-card.POLAR::before { background: var(--polar); }
+  .house-card.PARDO::before { background: var(--pardo); }
+  .house-name { font-size: 12px; font-weight: 800; letter-spacing: 1px; color: var(--muted); }
+  .house-coins { font-size: 30px; font-weight: 900; margin: 4px 0 2px; }
+  .house-meta { font-size: 12px; color: var(--muted); }
+
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+    padding: 20px; box-shadow: 0 12px 32px rgba(0,0,0,.35);
+  }
+  .login-panel { max-width: 540px; margin: 10px auto 0; text-align: center; }
+  .login-panel h1 { margin: 0 0 8px; font-size: 26px; }
+  .login-panel p { margin: 0 0 18px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+  .ticket-input {
+    width: 100%; font-size: 24px; font-weight: 800; text-align: center;
+    letter-spacing: 3px; text-transform: uppercase;
+    padding: 14px; border-radius: 14px; border: 2px solid var(--border);
+    background: #0b1120; color: #fff; outline: none; margin-bottom: 14px;
+    user-select: text; -webkit-user-select: text;
+  }
+  .ticket-input:focus { border-color: var(--accent); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 11px 18px; border-radius: 12px; border: none; font-size: 14px; font-weight: 800;
+    cursor: pointer; transition: transform .08s, opacity .15s;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: linear-gradient(135deg, #38bdf8, #2563eb); color: #fff; width: 100%; font-size: 17px; padding: 15px; }
+  .btn-secondary { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+  .btn-success { background: var(--green); color: #052e16; }
+  .btn-danger { background: var(--red); color: #fff; }
+  .btn-amber { background: var(--amber); color: #1f1400; }
+  .msg-error {
+    margin-top: 12px; padding: 12px; border-radius: 12px;
+    background: rgba(239,68,68,.15); border: 1px solid rgba(239,68,68,.5); color: #fca5a5;
+    font-size: 14px; font-weight: 600;
+  }
+  .rules-box {
+    margin-top: 18px; text-align: left; padding: 14px 16px; border-radius: 12px;
+    background: rgba(15,23,42,.7); border: 1px solid var(--border); font-size: 13px; color: var(--muted);
+  }
+  .rules-box li { margin-bottom: 6px; }
+
+  .game-top {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 12px;
+  }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+    border-radius: 999px; background: var(--card-2); border: 1px solid var(--border);
+    font-size: 13px; font-weight: 700;
+  }
+  .game-grid {
+    display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-items: start;
+  }
+  @media (max-width: 900px) { .game-grid { grid-template-columns: 1fr; } }
+  .board-wrap {
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    overflow-x: auto;
+  }
+  .board-title { font-size: 18px; font-weight: 800; margin: 0; }
+  .board {
+    display: grid; gap: 2px; background: #0f172a; padding: 10px;
+    border-radius: 14px; border: 2px solid var(--border);
+    touch-action: manipulation;
+  }
+  .cell {
+    width: 34px; height: 34px; border-radius: 6px;
+    display: grid; place-items: center; font-weight: 800; font-size: 11px;
+    transition: background .06s, transform .06s;
+  }
+  @media (max-width: 560px) { .cell { width: 22px; height: 22px; font-size: 9px; border-radius: 4px; } }
+  .cell.void { background: transparent; pointer-events: none; }
+  .cell.empty { background: #1e293b; border: 1px dashed #475569; cursor: pointer; }
+  .cell.filled { border: 1px solid rgba(255,255,255,.4); cursor: pointer; box-shadow: inset 0 -2px 0 rgba(0,0,0,.25); }
+  .cell.preview-ok { background: rgba(34,197,94,.5) !important; border: 1px solid #4ade80 !important; }
+  .cell.preview-bad { background: rgba(239,68,68,.5) !important; border: 1px solid #f87171 !important; }
+
+  .controls-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; width: 100%; }
+  .tray { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  @media (max-width: 500px) { .tray { grid-template-columns: repeat(2, 1fr); } }
+  .piece-card {
+    background: #0f172a; border: 2px solid var(--border); border-radius: 12px;
+    padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    cursor: pointer; transition: border-color .12s, transform .1s; min-height: 82px; justify-content: center;
+  }
+  .piece-card.selected { border-color: var(--accent); background: rgba(56,189,248,.12); transform: translateY(-2px); }
+  .piece-card.placed { opacity: 0.32; }
+  .piece-label { font-size: 11px; font-weight: 800; }
+  .mini-grid { display: grid; gap: 1px; }
+  .mini-cell { width: 11px; height: 11px; border-radius: 2px; }
+
+  .result-panel { max-width: 540px; margin: 20px auto; text-align: center; }
+  .result-emoji { font-size: 60px; margin-bottom: 10px; }
+  .result-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 18px 0; }
+  .stat-box { background: #0f172a; border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+  .stat-val { font-size: 24px; font-weight: 900; }
+  .stat-lbl { font-size: 12px; color: var(--muted); }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,.78);
+    display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+  }
+  .modal {
+    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+    padding: 24px; width: 100%; max-width: 400px; text-align: center;
+  }
+  .modal.wide { max-width: 960px; text-align: left; max-height: 90vh; display: flex; flex-direction: column; }
+  .pin-input {
+    width: 100%; font-size: 24px; text-align: center; letter-spacing: 6px;
+    padding: 12px; border-radius: 12px; border: 2px solid var(--border);
+    background: #0b1120; color: #fff; margin: 14px 0; user-select: text; -webkit-user-select: text;
+  }
+  .table-scroll {
+    overflow-y: auto; max-height: 360px; border: 1px solid var(--border);
+    border-radius: 12px; margin-top: 12px; background: #0b1120;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #1e293b; }
+  th { position: sticky; top: 0; background: #1e293b; color: #e2e8f0; font-weight: 800; z-index: 2; }
+  .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+  .badge.DISP { background: rgba(56,189,248,.18); color: #7dd3fc; }
+  .badge.WIN { background: rgba(34,197,94,.2); color: #86efac; }
+  .badge.LOSE { background: rgba(239,68,68,.2); color: #fca5a5; }
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  select {
+    padding: 8px 10px; border-radius: 10px; background: #0b1120; color: #fff;
+    border: 1px solid var(--border); font-weight: 700;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-wrap" id="game-logo" title="Pentominó Kiosco">
+    <div class="logo-badge">
+      <span>🦘</span>
+      <div class="logo-progress" id="logo-hold-bar"></div>
+    </div>
+    <div>
+      <div class="logo-title">PENTOMINÓ · KIOSCO</div>
+      <div class="logo-sub">Reto Canguro · Casas Secundaria</div>
+    </div>
+  </div>
+  <div id="header-timer" class="timer-pill hidden">03:00</div>
+</header>
+
+<main>
+  <section id="scoreboard-section" class="scoreboard">
+    <div class="house-card KODIAK">
+      <div class="house-name">KODIAK</div>
+      <div class="house-coins" id="coins-KODIAK">0</div>
+      <div class="house-meta">🪙 Monedas · <span id="used-KODIAK">0</span>/30 tickets</div>
+    </div>
+    <div class="house-card GRIZZLIE">
+      <div class="house-name">GRIZZLIE</div>
+      <div class="house-coins" id="coins-GRIZZLIE">0</div>
+      <div class="house-meta">🪙 Monedas · <span id="used-GRIZZLIE">0</span>/30 tickets</div>
+    </div>
+    <div class="house-card POLAR">
+      <div class="house-name">POLAR</div>
+      <div class="house-coins" id="coins-POLAR">0</div>
+      <div class="house-meta">🪙 Monedas · <span id="used-POLAR">0</span>/30 tickets</div>
+    </div>
+    <div class="house-card PARDO">
+      <div class="house-name">PARDO</div>
+      <div class="house-coins" id="coins-PARDO">0</div>
+      <div class="house-meta">🪙 Monedas · <span id="used-PARDO">0</span>/30 tickets</div>
+    </div>
+  </section>
+
+  <section id="view-login" class="panel login-panel">
+    <h1>Ingresa tu Ticket</h1>
+    <p>Cada ticket es de <strong>1 solo uso</strong> y está asignado a tu casa (30 por casa). ¡Completa la figura aleatoria que te toque (<strong>Canguro, Venado o Pato</strong>) con las 12 piezas antes de que termine el tiempo!</p>
+    <p style="margin-top:-10px; font-weight:700; color:var(--accent);">Consigue un ticket con el profesor de matemáticas de primer grado.</p>
+    <input type="text" id="ticket-input" class="ticket-input" placeholder="TICKET" maxlength="7" autocomplete="off">
+    <button id="btn-start" class="btn btn-primary">Comenzar Reto Aleatorio (3:00)</button>
+    <div id="login-error" class="msg-error hidden"></div>
+    <ul class="rules-box">
+      <li>⏱️ <strong>Tiempo límite:</strong> 3 minutos en total.</li>
+      <li>🎲 <strong>Reto:</strong> Armar una figura aleatoria (<strong>Canguro, Venado o Pato</strong> · 60 celdas, 12 piezas).</li>
+      <li>🪙 <strong>Premio:</strong> Completarlo a tiempo suma <strong>+35 monedas de matemáticas</strong> a tu casa.</li>
+      <li>⚠️ Una vez iniciado, el ticket queda registrado como usado.</li>
+    </ul>
+  </section>
+
+  <section id="view-game" class="hidden">
+    <div class="game-top">
+      <div class="chip" id="chip-house">Casa: -</div>
+      <div class="chip" id="chip-ticket">Ticket: -</div>
+      <div class="chip" id="chip-board">Reto: CANGURO (60 celdas)</div>
+      <div class="chip" id="chip-progress">Piezas: 0/12</div>
+    </div>
+    <div class="panel game-grid">
+      <div class="board-wrap">
+        <h2 class="board-title" id="board-title">Tablero Canguro (15×13 · 12 piezas)</h2>
+        <div id="board" class="board"></div>
+        <div class="controls-row">
+          <button id="btn-rotate" class="btn btn-secondary">↻ Rotar 90°</button>
+          <button id="btn-flip" class="btn btn-secondary">⇄ Espejo</button>
+          <button id="btn-remove" class="btn btn-amber">↺ Quitar última</button>
+          <button id="btn-clear" class="btn btn-danger">Limpiar</button>
+        </div>
+        <div style="font-size:12px; color:var(--muted); text-align:center;">
+          Toca una pieza y luego el tablero (se autoajusta al espacio cercano). Atajos: <strong>R</strong> rotar, <strong>E</strong> espejo, <strong>clic derecho</strong> rotar.
+        </div>
+      </div>
+      <div>
+        <h3 style="margin:0 0 10px; font-size:14px; color:var(--muted);">12 Pentominós disponibles</h3>
+        <div id="tray" class="tray"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-result" class="panel result-panel hidden">
+    <div class="result-emoji" id="res-emoji">🏆</div>
+    <h2 id="res-title">¡Reto Completado!</h2>
+    <p id="res-desc" style="color:var(--muted); font-size:15px;"></p>
+    <div class="result-stats">
+      <div class="stat-box">
+        <div class="stat-val" id="res-coins">+35</div>
+        <div class="stat-lbl">Monedas para tu casa</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="res-time">00:00</div>
+        <div class="stat-lbl">Tiempo utilizado</div>
+      </div>
+    </div>
+    <button id="btn-back-kiosk" class="btn btn-primary">Listo · Siguiente Alumno</button>
+  </section>
+</main>
+
+<div id="modal-pin" class="modal-backdrop hidden">
+  <div class="modal">
+    <h2 style="margin:0 0 6px;">Acceso Docente</h2>
+    <p style="margin:0; color:var(--muted); font-size:14px;">Ingresa el PIN de acceso</p>
+    <input type="password" id="pin-input" class="pin-input" placeholder="PIN" maxlength="8" inputmode="numeric">
+    <div id="pin-error" class="msg-error hidden" style="margin-bottom:10px;">PIN incorrecto</div>
+    <div style="display:flex; gap:10px;">
+      <button id="btn-pin-cancel" class="btn btn-secondary" style="flex:1;">Cancelar</button>
+      <button id="btn-pin-ok" class="btn btn-primary" style="flex:1;">Entrar</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal-teacher" class="modal-backdrop hidden">
+  <div class="modal wide">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+      <h2 style="margin:0;">Panel Docente · Tickets (120)</h2>
+      <button id="btn-teacher-close" class="btn btn-secondary" style="padding:8px 14px;">Cerrar</button>
+    </div>
+    <div class="filter-bar">
+      <select id="filter-house">
+        <option value="ALL">Todas las casas (120)</option>
+        <option value="KODIAK">Kodiak (30)</option>
+        <option value="GRIZZLIE">Grizzlie (30)</option>
+        <option value="POLAR">Polar (30)</option>
+        <option value="PARDO">Pardo (30)</option>
+      </select>
+      <select id="filter-status">
+        <option value="ALL">Todos los estados</option>
+        <option value="DISPONIBLE">Disponibles</option>
+        <option value="USADO">Usados</option>
+      </select>
+      <button id="btn-export-csv" class="btn btn-success">Exportar CSV</button>
+      <button id="btn-reset-all" class="btn btn-danger">Reiniciar Kiosco</button>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>Ticket</th><th>Casa</th><th>Estado</th><th>Piezas</th><th>Tiempo</th><th>Monedas</th><th>Acción</th>
+          </tr>
+        </thead>
+        <tbody id="teacher-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const INITIAL_TICKETS = {"KD-HWGQ": {"code": "KD-HWGQ", "house": "KODIAK", "num": 1, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-496R": {"code": "KD-496R", "house": "KODIAK", "num": 2, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-AFHU": {"code": "KD-AFHU", "house": "KODIAK", "num": 3, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-G6A9": {"code": "KD-G6A9", "house": "KODIAK", "num": 4, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-WP3S": {"code": "KD-WP3S", "house": "KODIAK", "num": 5, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-YY2E": {"code": "KD-YY2E", "house": "KODIAK", "num": 6, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-XFUU": {"code": "KD-XFUU", "house": "KODIAK", "num": 7, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-7KVB": {"code": "KD-7KVB", "house": "KODIAK", "num": 8, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-ZZ75": {"code": "KD-ZZ75", "house": "KODIAK", "num": 9, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-F39H": {"code": "KD-F39H", "house": "KODIAK", "num": 10, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-593S": {"code": "KD-593S", "house": "KODIAK", "num": 11, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-48BQ": {"code": "KD-48BQ", "house": "KODIAK", "num": 12, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-JDG5": {"code": "KD-JDG5", "house": "KODIAK", "num": 13, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-8K8Q": {"code": "KD-8K8Q", "house": "KODIAK", "num": 14, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-H78S": {"code": "KD-H78S", "house": "KODIAK", "num": 15, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-3V83": {"code": "KD-3V83", "house": "KODIAK", "num": 16, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-5NUT": {"code": "KD-5NUT", "house": "KODIAK", "num": 17, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-ACK7": {"code": "KD-ACK7", "house": "KODIAK", "num": 18, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-9ZNS": {"code": "KD-9ZNS", "house": "KODIAK", "num": 19, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-9795": {"code": "KD-9795", "house": "KODIAK", "num": 20, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-CUW7": {"code": "GZ-CUW7", "house": "GRIZZLIE", "num": 1, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-G6S6": {"code": "GZ-G6S6", "house": "GRIZZLIE", "num": 2, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-M58E": {"code": "GZ-M58E", "house": "GRIZZLIE", "num": 3, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-T9ZG": {"code": "GZ-T9ZG", "house": "GRIZZLIE", "num": 4, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-N4K6": {"code": "GZ-N4K6", "house": "GRIZZLIE", "num": 5, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-AFA6": {"code": "GZ-AFA6", "house": "GRIZZLIE", "num": 6, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-FNRH": {"code": "GZ-FNRH", "house": "GRIZZLIE", "num": 7, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-CTYK": {"code": "GZ-CTYK", "house": "GRIZZLIE", "num": 8, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-AW9J": {"code": "GZ-AW9J", "house": "GRIZZLIE", "num": 9, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-Q8JU": {"code": "GZ-Q8JU", "house": "GRIZZLIE", "num": 10, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-F4LJ": {"code": "GZ-F4LJ", "house": "GRIZZLIE", "num": 11, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-V42K": {"code": "GZ-V42K", "house": "GRIZZLIE", "num": 12, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-N2AG": {"code": "GZ-N2AG", "house": "GRIZZLIE", "num": 13, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-2EDY": {"code": "GZ-2EDY", "house": "GRIZZLIE", "num": 14, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-YBB8": {"code": "GZ-YBB8", "house": "GRIZZLIE", "num": 15, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-WV6W": {"code": "GZ-WV6W", "house": "GRIZZLIE", "num": 16, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-H97L": {"code": "GZ-H97L", "house": "GRIZZLIE", "num": 17, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-KP5X": {"code": "GZ-KP5X", "house": "GRIZZLIE", "num": 18, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-7QE3": {"code": "GZ-7QE3", "house": "GRIZZLIE", "num": 19, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-CNMC": {"code": "GZ-CNMC", "house": "GRIZZLIE", "num": 20, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-D6N8": {"code": "PL-D6N8", "house": "POLAR", "num": 1, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-BJPJ": {"code": "PL-BJPJ", "house": "POLAR", "num": 2, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-LM2T": {"code": "PL-LM2T", "house": "POLAR", "num": 3, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-54F2": {"code": "PL-54F2", "house": "POLAR", "num": 4, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-VMYM": {"code": "PL-VMYM", "house": "POLAR", "num": 5, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-S794": {"code": "PL-S794", "house": "POLAR", "num": 6, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-U7MW": {"code": "PL-U7MW", "house": "POLAR", "num": 7, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-86HT": {"code": "PL-86HT", "house": "POLAR", "num": 8, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-GPQA": {"code": "PL-GPQA", "house": "POLAR", "num": 9, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-F7X4": {"code": "PL-F7X4", "house": "POLAR", "num": 10, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-MBYL": {"code": "PL-MBYL", "house": "POLAR", "num": 11, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-YPHT": {"code": "PL-YPHT", "house": "POLAR", "num": 12, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-PUTJ": {"code": "PL-PUTJ", "house": "POLAR", "num": 13, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-GSG5": {"code": "PL-GSG5", "house": "POLAR", "num": 14, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-LGDY": {"code": "PL-LGDY", "house": "POLAR", "num": 15, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-MGWT": {"code": "PL-MGWT", "house": "POLAR", "num": 16, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-EUWL": {"code": "PL-EUWL", "house": "POLAR", "num": 17, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-SSEA": {"code": "PL-SSEA", "house": "POLAR", "num": 18, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-4S4A": {"code": "PL-4S4A", "house": "POLAR", "num": 19, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-DGRB": {"code": "PL-DGRB", "house": "POLAR", "num": 20, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-VHGY": {"code": "PD-VHGY", "house": "PARDO", "num": 1, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-W7C3": {"code": "PD-W7C3", "house": "PARDO", "num": 2, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-WP75": {"code": "PD-WP75", "house": "PARDO", "num": 3, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-HZS2": {"code": "PD-HZS2", "house": "PARDO", "num": 4, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-UYD5": {"code": "PD-UYD5", "house": "PARDO", "num": 5, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-BUXU": {"code": "PD-BUXU", "house": "PARDO", "num": 6, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-HV4W": {"code": "PD-HV4W", "house": "PARDO", "num": 7, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-BXND": {"code": "PD-BXND", "house": "PARDO", "num": 8, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-HLHH": {"code": "PD-HLHH", "house": "PARDO", "num": 9, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-CJYV": {"code": "PD-CJYV", "house": "PARDO", "num": 10, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-B5JY": {"code": "PD-B5JY", "house": "PARDO", "num": 11, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-422R": {"code": "PD-422R", "house": "PARDO", "num": 12, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-4QJM": {"code": "PD-4QJM", "house": "PARDO", "num": 13, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-B3SK": {"code": "PD-B3SK", "house": "PARDO", "num": 14, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-QBBT": {"code": "PD-QBBT", "house": "PARDO", "num": 15, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-84SW": {"code": "PD-84SW", "house": "PARDO", "num": 16, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-JFMC": {"code": "PD-JFMC", "house": "PARDO", "num": 17, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-SXWD": {"code": "PD-SXWD", "house": "PARDO", "num": 18, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-AR8D": {"code": "PD-AR8D", "house": "PARDO", "num": 19, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-QK3Z": {"code": "PD-QK3Z", "house": "PARDO", "num": 20, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-CUW7": {"code": "KD-CUW7", "house": "KODIAK", "num": 21, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-G6S6": {"code": "KD-G6S6", "house": "KODIAK", "num": 22, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-M58E": {"code": "KD-M58E", "house": "KODIAK", "num": 23, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-T9ZG": {"code": "KD-T9ZG", "house": "KODIAK", "num": 24, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-N4K6": {"code": "KD-N4K6", "house": "KODIAK", "num": 25, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-AFA6": {"code": "KD-AFA6", "house": "KODIAK", "num": 26, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-FNRH": {"code": "KD-FNRH", "house": "KODIAK", "num": 27, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-CTYK": {"code": "KD-CTYK", "house": "KODIAK", "num": 28, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-AW9J": {"code": "KD-AW9J", "house": "KODIAK", "num": 29, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-Q8JU": {"code": "KD-Q8JU", "house": "KODIAK", "num": 30, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-D6N8": {"code": "GZ-D6N8", "house": "GRIZZLIE", "num": 21, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-BJPJ": {"code": "GZ-BJPJ", "house": "GRIZZLIE", "num": 22, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-LM2T": {"code": "GZ-LM2T", "house": "GRIZZLIE", "num": 23, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-54F2": {"code": "GZ-54F2", "house": "GRIZZLIE", "num": 24, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-VMYM": {"code": "GZ-VMYM", "house": "GRIZZLIE", "num": 25, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-S794": {"code": "GZ-S794", "house": "GRIZZLIE", "num": 26, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-U7MW": {"code": "GZ-U7MW", "house": "GRIZZLIE", "num": 27, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-86HT": {"code": "GZ-86HT", "house": "GRIZZLIE", "num": 28, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-GPQA": {"code": "GZ-GPQA", "house": "GRIZZLIE", "num": 29, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-F7X4": {"code": "GZ-F7X4", "house": "GRIZZLIE", "num": 30, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-VHGY": {"code": "PL-VHGY", "house": "POLAR", "num": 21, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-W7C3": {"code": "PL-W7C3", "house": "POLAR", "num": 22, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-WP75": {"code": "PL-WP75", "house": "POLAR", "num": 23, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-HZS2": {"code": "PL-HZS2", "house": "POLAR", "num": 24, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-UYD5": {"code": "PL-UYD5", "house": "POLAR", "num": 25, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-BUXU": {"code": "PL-BUXU", "house": "POLAR", "num": 26, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-HV4W": {"code": "PL-HV4W", "house": "POLAR", "num": 27, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-BXND": {"code": "PL-BXND", "house": "POLAR", "num": 28, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-HLHH": {"code": "PL-HLHH", "house": "POLAR", "num": 29, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-CJYV": {"code": "PL-CJYV", "house": "POLAR", "num": 30, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-QTXN": {"code": "PD-QTXN", "house": "PARDO", "num": 21, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-ZY77": {"code": "PD-ZY77", "house": "PARDO", "num": 22, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-8VNL": {"code": "PD-8VNL", "house": "PARDO", "num": 23, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-4K9A": {"code": "PD-4K9A", "house": "PARDO", "num": 24, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-Y4CM": {"code": "PD-Y4CM", "house": "PARDO", "num": 25, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-FVZS": {"code": "PD-FVZS", "house": "PARDO", "num": 26, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-JGBP": {"code": "PD-JGBP", "house": "PARDO", "num": 27, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-VC32": {"code": "PD-VC32", "house": "PARDO", "num": 28, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-LGFK": {"code": "PD-LGFK", "house": "PARDO", "num": 29, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-2XSV": {"code": "PD-2XSV", "house": "PARDO", "num": 30, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}};
+  const STORAGE_KEY = "pentomino_kiosco_canguro_120_v5";
+  const TEACHER_PIN = "2026";
+  const TIME_LIMIT_SEC = 180;
+  const REWARD_COINS = 35;
+
+  const PIECE_IDS = ["F","I","L","N","P","T","U","V","W","X","Y","Z"];
+  const PIECE_COLORS = {
+    F: "#f43f5e", I: "#a855f7", L: "#3b82f6", N: "#06b6d4",
+    P: "#38bdf8", T: "#eab308", U: "#f97316", V: "#22c55e",
+    W: "#10b981", X: "#ec4899", Y: "#8b5cf6", Z: "#14b8a6"
+  };
+  const BASE_SHAPES = {
+    F: [[0,1],[1,0],[1,1],[1,2],[2,0]],
+    I: [[0,0],[0,1],[0,2],[0,3],[0,4]],
+    L: [[0,0],[0,1],[0,2],[0,3],[1,3]],
+    N: [[0,1],[0,2],[0,3],[1,0],[1,1]],
+    P: [[0,0],[1,0],[0,1],[1,1],[0,2]],
+    T: [[0,0],[1,0],[2,0],[1,1],[1,2]],
+    U: [[0,0],[2,0],[0,1],[1,1],[2,1]],
+    V: [[0,0],[0,1],[0,2],[1,2],[2,2]],
+    W: [[0,0],[0,1],[1,1],[1,2],[2,2]],
+    X: [[1,0],[0,1],[1,1],[2,1],[1,2]],
+    Y: [[0,1],[1,0],[1,1],[1,2],[1,3]],
+    Z: [[0,0],[1,0],[1,1],[1,2],[2,2]]
+  };
+
+  const BOARDS = {
+    canguro: {
+      id: "canguro", name: "Canguro", emoji: "🦘", w: 15, h: 13,
+      cells: [[3, 0], [1, 1], [2, 1], [3, 1], [2, 2], [3, 2], [2, 3], [3, 3], [2, 4], [3, 4], [0, 5], [1, 5], [2, 5], [3, 5], [0, 6], [2, 6], [3, 6], [4, 6], [2, 7], [3, 7], [4, 7], [5, 7], [6, 7], [2, 8], [3, 8], [4, 8], [5, 8], [6, 8], [7, 8], [2, 9], [3, 9], [4, 9], [5, 9], [6, 9], [7, 9], [8, 9], [2, 10], [3, 10], [4, 10], [5, 10], [6, 10], [7, 10], [8, 10], [2, 11], [3, 11], [6, 11], [7, 11], [8, 11], [0, 12], [1, 12], [2, 12], [3, 12], [7, 12], [8, 12], [9, 12], [10, 12], [11, 12], [12, 12], [13, 12], [14, 12]]
+    },
+    venado: {
+      id: "venado", name: "Venado", emoji: "🦌", w: 10, h: 14,
+      cells: [[3, 0], [5, 0], [7, 0], [3, 1], [4, 1], [5, 1], [6, 1], [7, 1], [2, 2], [3, 2], [0, 3], [1, 3], [2, 3], [0, 4], [1, 4], [2, 4], [1, 5], [2, 5], [1, 6], [2, 6], [3, 6], [1, 7], [2, 7], [3, 7], [4, 7], [5, 7], [6, 7], [7, 7], [8, 7], [1, 8], [2, 8], [3, 8], [4, 8], [5, 8], [6, 8], [7, 8], [8, 8], [9, 8], [2, 9], [3, 9], [4, 9], [5, 9], [6, 9], [7, 9], [8, 9], [9, 9], [2, 10], [3, 10], [6, 10], [7, 10], [8, 10], [9, 10], [2, 11], [3, 11], [8, 11], [9, 11], [2, 12], [9, 12], [2, 13], [9, 13]]
+    },
+    pato: {
+      id: "pato", name: "Pato", emoji: "🦆", w: 14, h: 9,
+      cells: [[2, 0], [3, 0], [1, 1], [2, 1], [3, 1], [4, 1], [0, 2], [1, 2], [2, 2], [3, 2], [4, 2], [3, 3], [4, 3], [3, 4], [4, 4], [6, 4], [7, 4], [8, 4], [9, 4], [10, 4], [3, 5], [4, 5], [5, 5], [6, 5], [7, 5], [8, 5], [9, 5], [10, 5], [11, 5], [12, 5], [13, 5], [3, 6], [4, 6], [5, 6], [6, 6], [7, 6], [8, 6], [9, 6], [10, 6], [11, 6], [12, 6], [13, 6], [3, 7], [4, 7], [5, 7], [6, 7], [7, 7], [8, 7], [9, 7], [10, 7], [11, 7], [12, 7], [4, 8], [5, 8], [6, 8], [7, 8], [8, 8], [9, 8], [10, 8], [11, 8]]
+    }
+  };
+  let activeBoardKey = "canguro";
+  let BOARD_W = BOARDS.canguro.w;
+  let BOARD_H = BOARDS.canguro.h;
+  let VALID_CELLS = BOARDS.canguro.cells;
+  let VALID_SET = new Set(VALID_CELLS.map(c => c[0] + "," + c[1]));
+
+  function setBoard(key) {
+    activeBoardKey = key;
+    const b = BOARDS[key];
+    BOARD_W = b.w; BOARD_H = b.h; VALID_CELLS = b.cells;
+    VALID_SET = new Set(VALID_CELLS.map(c => c[0] + "," + c[1]));
+    const pC = document.getElementById("pick-canguro");
+    const pV = document.getElementById("pick-venado");
+    const pP = document.getElementById("pick-pato");
+    if (pC && pV && pP) {
+      [[pC, "canguro"], [pV, "venado"], [pP, "pato"]].forEach(([el, k]) => {
+        el.style.borderColor = key === k ? "var(--accent)" : "var(--border)";
+        el.style.background = key === k ? "rgba(56,189,248,.16)" : "var(--card-2)";
+      });
+    }
+
+    const cb = document.getElementById("chip-board");
+    if (cb) cb.textContent = "Reto: " + b.name.toUpperCase() + " (60 celdas)";
+    const bt = document.getElementById("board-title");
+    if (bt) bt.textContent = "Tablero " + b.name + " (" + b.w + "×" + b.h + " · 12 piezas)";
+  }
+
+  let tickets = {};
+  let currentTicket = null;
+  let placedPieces = {};
+  let placedOrder = [];
+  let selectedPiece = "F";
+  let pieceRot = 0;
+  let pieceFlip = false;
+  let hoverCell = null;
+  let timerInterval = null;
+  let remainingSec = TIME_LIMIT_SEC;
+  let startTimeMs = 0;
+
+  function loadData() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) tickets = JSON.parse(raw);
+      else { tickets = JSON.parse(JSON.stringify(INITIAL_TICKETS)); saveData(); }
+    } catch (e) { tickets = JSON.parse(JSON.stringify(INITIAL_TICKETS)); }
+  }
+  function saveData() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tickets)); } catch (e) {}
+  }
+  function normCells(cells) {
+    let minX = Math.min(...cells.map(c => c[0]));
+    let minY = Math.min(...cells.map(c => c[1]));
+    return cells.map(c => [c[0] - minX, c[1] - minY]);
+  }
+  function getTransformed(id, rot, fl) {
+    let cells = BASE_SHAPES[id].map(c => [c[0], c[1]]);
+    if (fl) cells = cells.map(c => [-c[0], c[1]]);
+    for (let i = 0; i < (rot % 4); i++) cells = cells.map(c => [-c[1], c[0]]);
+    return normCells(cells);
+  }
+  function formatTime(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+  }
+  function updateScoreboard() {
+    ["KODIAK","GRIZZLIE","POLAR","PARDO"].forEach(h => {
+      const list = Object.values(tickets).filter(t => t.house === h);
+      document.getElementById("coins-" + h).textContent = list.reduce((sum, t) => sum + (t.coins || 0), 0);
+      document.getElementById("used-" + h).textContent = list.filter(t => t.status !== "DISPONIBLE").length;
+    });
+  }
+  function showView(name) {
+    document.getElementById("view-login").classList.toggle("hidden", name !== "login");
+    document.getElementById("view-game").classList.toggle("hidden", name !== "game");
+    document.getElementById("view-result").classList.toggle("hidden", name !== "result");
+    document.getElementById("scoreboard-section").classList.toggle("hidden", name === "game");
+    document.getElementById("header-timer").classList.toggle("hidden", name !== "game");
+  }
+  function startChallenge() {
+    const err = document.getElementById("login-error");
+    const code = (document.getElementById("ticket-input").value || "").trim().toUpperCase();
+    err.classList.add("hidden");
+    if (!code || !tickets[code]) {
+      err.textContent = "Ticket no válido. Verifica tu código e inténtalo de nuevo.";
+      err.classList.remove("hidden"); return;
+    }
+    if (tickets[code].status !== "DISPONIBLE") {
+      err.textContent = "Este ticket ya fue utilizado (" + tickets[code].house + ").";
+      err.classList.remove("hidden"); return;
+    }
+    currentTicket = tickets[code];
+    currentTicket.status = "USADO";
+    currentTicket.usedAt = new Date().toLocaleString("es-MX");
+    currentTicket.completed = 0;
+    currentTicket.won = false;
+    currentTicket.coins = 0;
+    saveData(); updateScoreboard();
+
+    placedPieces = {}; placedOrder = [];
+    selectedPiece = PIECE_IDS[0]; pieceRot = 0; pieceFlip = false; hoverCell = null;
+    remainingSec = TIME_LIMIT_SEC; startTimeMs = Date.now();
+    document.getElementById("chip-house").textContent = "Casa: " + currentTicket.house;
+    document.getElementById("chip-ticket").textContent = "Ticket: " + currentTicket.code;
+    const boardKeys = Object.keys(BOARDS);
+    const randomKey = boardKeys[Math.floor(Math.random() * boardKeys.length)];
+    setBoard(randomKey);
+    updateProgressChip(); renderBoard(); renderTray(); showView("game"); startTimer();
+  }
+  function startTimer() {
+    stopTimer(); updateTimerUI();
+    timerInterval = setInterval(() => {
+      remainingSec = TIME_LIMIT_SEC - Math.floor((Date.now() - startTimeMs) / 1000);
+      updateTimerUI();
+      if (remainingSec <= 0) finishGame(false);
+    }, 250);
+  }
+  function stopTimer() { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } }
+  function updateTimerUI() {
+    const el = document.getElementById("header-timer");
+    el.textContent = formatTime(remainingSec);
+    el.classList.toggle("urgent", remainingSec <= 30);
+  }
+  function updateProgressChip() {
+    document.getElementById("chip-progress").textContent = "Piezas: " + Object.keys(placedPieces).length + "/12";
+  }
+  function getOccupant(x, y) {
+    for (const [pid, cells] of Object.entries(placedPieces)) {
+      if (cells.some(c => c[0] === x && c[1] === y)) return pid;
+    }
+    return null;
+  }
+  function canPlace(cells) {
+    for (const [x, y] of cells) {
+      if (!VALID_SET.has(x + "," + y)) return false;
+      if (getOccupant(x, y)) return false;
+    }
+    return true;
+  }
+  function getAnchorOffset(shape) {
+    const maxX = Math.max(...shape.map(c => c[0]));
+    const maxY = Math.max(...shape.map(c => c[1]));
+    return [Math.floor(maxX / 2), Math.floor(maxY / 2)];
+  }
+  function getPlacedCellsAt(x, y) {
+    if (!selectedPiece) return [];
+    const shape = getTransformed(selectedPiece, pieceRot, pieceFlip);
+    const [ox, oy] = getAnchorOffset(shape);
+    return shape.map(c => [c[0] + x - ox, c[1] + y - oy]);
+  }
+  function findBestSnapAt(x, y) {
+    // First try exact centered position
+    const exact = getPlacedCellsAt(x, y);
+    if (canPlace(exact)) return { cells: exact, ok: true };
+    // Smart snap: check neighboring offsets (radius 1) so near-misses click into place easily
+    const offsets = [[0,-1],[0,1],[-1,0],[1,0],[-1,-1],[1,-1],[-1,1],[1,1]];
+    for (const [dx, dy] of offsets) {
+      const candidate = getPlacedCellsAt(x + dx, y + dy);
+      if (canPlace(candidate)) return { cells: candidate, ok: true };
+    }
+    return { cells: exact, ok: false };
+  }
+  function updatePreview() {
+    const board = document.getElementById("board");
+    board.querySelectorAll(".cell").forEach(c => c.classList.remove("preview-ok", "preview-bad"));
+    if (!selectedPiece || placedPieces[selectedPiece] || !hoverCell) return;
+    const snap = findBestSnapAt(hoverCell[0], hoverCell[1]);
+    snap.cells.forEach(([px, py]) => {
+      const el = board.querySelector(`.cell[data-x="${px}"][data-y="${py}"]`);
+      if (el && el.classList.contains("empty")) {
+        el.classList.add(snap.ok ? "preview-ok" : "preview-bad");
+      }
+    });
+  }
+  function renderBoard() {
+    const board = document.getElementById("board");
+    board.style.gridTemplateColumns = "repeat(" + BOARD_W + ", auto)";
+    board.innerHTML = "";
+    let previewCells = [], previewOk = false;
+    if (selectedPiece && !placedPieces[selectedPiece] && hoverCell) {
+      const snap = findBestSnapAt(hoverCell[0], hoverCell[1]);
+      previewCells = snap.cells;
+      previewOk = snap.ok;
+    }
+    for (let y = 0; y < BOARD_H; y++) {
+      for (let x = 0; x < BOARD_W; x++) {
+        const div = document.createElement("div");
+        div.dataset.x = x;
+        div.dataset.y = y;
+        if (!VALID_SET.has(x + "," + y)) {
+          div.className = "cell void"; board.appendChild(div); continue;
+        }
+        const occ = getOccupant(x, y);
+        const isPrev = previewCells.some(c => c[0] === x && c[1] === y);
+        if (occ) {
+          div.className = "cell filled";
+          div.style.background = PIECE_COLORS[occ];
+          div.textContent = "";
+          div.addEventListener("click", () => removePiece(occ));
+        } else {
+          div.className = "cell empty" + (isPrev ? (previewOk ? " preview-ok" : " preview-bad") : "");
+          div.addEventListener("pointerenter", () => { hoverCell = [x, y]; updatePreview(); });
+          div.addEventListener("click", () => tryPlaceAt(x, y));
+        }
+        board.appendChild(div);
+      }
+    }
+  }
+  function renderTray() {
+    const tray = document.getElementById("tray");
+    tray.innerHTML = "";
+    PIECE_IDS.forEach(pid => {
+      const isPlaced = !!placedPieces[pid];
+      const isSel = selectedPiece === pid;
+      const card = document.createElement("div");
+      card.className = "piece-card" + (isSel ? " selected" : "") + (isPlaced ? " placed" : "");
+      card.addEventListener("click", () => {
+        if (isPlaced) removePiece(pid);
+        selectedPiece = pid; renderTray(); renderBoard();
+      });
+      const shape = getTransformed(pid, isSel ? pieceRot : 0, isSel ? pieceFlip : false);
+      const maxX = Math.max(...shape.map(c => c[0])) + 1;
+      const maxY = Math.max(...shape.map(c => c[1])) + 1;
+      const mg = document.createElement("div");
+      mg.className = "mini-grid";
+      mg.style.gridTemplateColumns = "repeat(" + maxX + ", 11px)";
+      for (let y = 0; y < maxY; y++) {
+        for (let x = 0; x < maxX; x++) {
+          const mc = document.createElement("div");
+          mc.className = "mini-cell";
+          if (shape.some(c => c[0] === x && c[1] === y)) mc.style.background = PIECE_COLORS[pid];
+          mg.appendChild(mc);
+        }
+      }
+      const lbl = document.createElement("div");
+      lbl.className = "piece-label";
+      lbl.textContent = pid + (isPlaced ? " ✓" : "");
+      card.appendChild(mg); card.appendChild(lbl); tray.appendChild(card);
+    });
+  }
+  function tryPlaceAt(x, y) {
+    if (!selectedPiece || placedPieces[selectedPiece]) return;
+    const snap = findBestSnapAt(x, y);
+    if (!snap.ok) return;
+    const cells = snap.cells;
+    placedPieces[selectedPiece] = cells;
+    placedOrder.push(selectedPiece);
+    currentTicket.completed = Object.keys(placedPieces).length;
+    saveData();
+    selectedPiece = PIECE_IDS.find(p => !placedPieces[p]) || null;
+    updateProgressChip(); renderTray(); renderBoard();
+    if (Object.keys(placedPieces).length === 12) setTimeout(() => finishGame(true), 300);
+  }
+  function removePiece(pid) {
+    if (!placedPieces[pid]) return;
+    delete placedPieces[pid];
+    placedOrder = placedOrder.filter(p => p !== pid);
+    selectedPiece = pid;
+    currentTicket.completed = Object.keys(placedPieces).length;
+    saveData(); updateProgressChip(); renderTray(); renderBoard();
+  }
+  function finishGame(won) {
+    stopTimer();
+    const elapsedSec = Math.min(TIME_LIMIT_SEC, Math.floor((Date.now() - startTimeMs) / 1000));
+    currentTicket.timeSec = elapsedSec;
+    currentTicket.won = won;
+    currentTicket.coins = won ? REWARD_COINS : 0;
+    currentTicket.completed = Object.keys(placedPieces).length;
+    saveData(); updateScoreboard();
+    document.getElementById("res-emoji").textContent = won ? "🏆" : "⏱️";
+    document.getElementById("res-title").textContent = won ? "¡" + BOARDS[activeBoardKey].name + " Completado!" : "¡Tiempo Agotado!";
+    document.getElementById("res-desc").textContent = won
+      ? "Ticket " + currentTicket.code + " sumó +" + REWARD_COINS + " monedas de matemáticas para " + currentTicket.house + "."
+      : "Ticket " + currentTicket.code + " colocó " + currentTicket.completed + "/12 piezas.";
+    document.getElementById("res-coins").textContent = won ? "+" + REWARD_COINS : "0";
+    document.getElementById("res-time").textContent = formatTime(elapsedSec);
+    showView("result");
+  }
+
+
+  document.getElementById("btn-start").addEventListener("click", startChallenge);
+  document.getElementById("ticket-input").addEventListener("keydown", e => { if (e.key === "Enter") startChallenge(); });
+  document.getElementById("btn-rotate").addEventListener("click", () => { pieceRot = (pieceRot + 1) % 4; renderTray(); renderBoard(); });
+  document.getElementById("btn-flip").addEventListener("click", () => { pieceFlip = !pieceFlip; renderTray(); renderBoard(); });
+  document.getElementById("btn-remove").addEventListener("click", () => { if (placedOrder.length > 0) removePiece(placedOrder[placedOrder.length - 1]); });
+  document.getElementById("btn-clear").addEventListener("click", () => {
+    placedPieces = {}; placedOrder = []; selectedPiece = PIECE_IDS[0];
+    if (currentTicket) { currentTicket.completed = 0; saveData(); }
+    updateProgressChip(); renderTray(); renderBoard();
+  });
+  document.getElementById("btn-back-kiosk").addEventListener("click", () => {
+    currentTicket = null; document.getElementById("ticket-input").value = ""; showView("login");
+  });
+
+  const logoEl = document.getElementById("game-logo");
+  const holdBar = document.getElementById("logo-hold-bar");
+  let holdTimer = null, holdStart = 0;
+  function beginHold() {
+    if (holdTimer) return;
+    holdStart = Date.now();
+    holdTimer = setInterval(() => {
+      const pct = Math.min(100, ((Date.now() - holdStart) / 3000) * 100);
+      holdBar.style.width = pct + "%";
+      if (pct >= 100) { endHold(); openPinModal(); }
+    }, 50);
+  }
+  function endHold() { if (holdTimer) { clearInterval(holdTimer); holdTimer = null; } holdBar.style.width = "0%"; }
+  logoEl.addEventListener("mousedown", beginHold);
+  logoEl.addEventListener("touchstart", beginHold, { passive: true });
+  window.addEventListener("mouseup", endHold);
+  window.addEventListener("touchend", endHold);
+  logoEl.addEventListener("mouseleave", endHold);
+
+  function openPinModal() {
+    document.getElementById("pin-input").value = "";
+    document.getElementById("pin-error").classList.add("hidden");
+    document.getElementById("modal-pin").classList.remove("hidden");
+  }
+  document.getElementById("btn-pin-cancel").addEventListener("click", () => document.getElementById("modal-pin").classList.add("hidden"));
+  document.getElementById("btn-pin-ok").addEventListener("click", () => {
+    if (document.getElementById("pin-input").value.trim() === TEACHER_PIN) {
+      document.getElementById("modal-pin").classList.add("hidden");
+      renderTeacherTable();
+      document.getElementById("modal-teacher").classList.remove("hidden");
+    } else {
+      document.getElementById("pin-error").classList.remove("hidden");
+    }
+  });
+  document.getElementById("btn-teacher-close").addEventListener("click", () => document.getElementById("modal-teacher").classList.add("hidden"));
+
+  function renderTeacherTable() {
+    const fH = document.getElementById("filter-house").value;
+    const fS = document.getElementById("filter-status").value;
+    const tbody = document.getElementById("teacher-tbody");
+    tbody.innerHTML = "";
+    const list = Object.values(tickets).filter(t => (fH === "ALL" || t.house === fH) && (fS === "ALL" || t.status === fS));
+    list.sort((a, b) => a.house.localeCompare(b.house) || a.num - b.num);
+    list.forEach(t => {
+      const tr = document.createElement("tr");
+      const bCls = t.status === "DISPONIBLE" ? "DISP" : (t.won ? "WIN" : "LOSE");
+      const bTxt = t.status === "DISPONIBLE" ? "DISPONIBLE" : (t.won ? "GANADOR" : "USADO");
+      tr.innerHTML = `<td>${t.num}</td><td><strong>${t.code}</strong></td><td>${t.house}</td>
+        <td><span class="badge ${bCls}">${bTxt}</span></td><td>${t.completed || 0}/12</td>
+        <td>${t.timeSec !== null ? formatTime(t.timeSec) : "-"}</td><td>${t.coins || 0}</td>
+        <td><button class="btn btn-secondary" style="padding:4px 8px; font-size:11px;" data-reset="${t.code}">Restablecer</button></td>`;
+      tbody.appendChild(tr);
+    });
+    tbody.querySelectorAll("[data-reset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const c = btn.getAttribute("data-reset");
+        if (tickets[c]) {
+          Object.assign(tickets[c], { status: "DISPONIBLE", usedAt: null, timeSec: null, completed: 0, won: false, coins: 0 });
+          saveData(); updateScoreboard(); renderTeacherTable();
+        }
+      });
+    });
+  }
+  document.getElementById("filter-house").addEventListener("change", renderTeacherTable);
+  document.getElementById("filter-status").addEventListener("change", renderTeacherTable);
+  document.getElementById("btn-export-csv").addEventListener("click", () => {
+    const rows = [["Ticket","Casa","Numero","Estado","Piezas","TiempoSec","Monedas","Fecha"]];
+    Object.values(tickets).forEach(t => rows.push([t.code, t.house, t.num, t.status, t.completed || 0, t.timeSec ?? "", t.coins || 0, t.usedAt || ""]));
+    const csv = rows.map(r => r.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "tickets_canguro_120_kiosco.csv"; a.click(); URL.revokeObjectURL(url);
+  });
+  document.getElementById("btn-reset-all").addEventListener("click", () => {
+    if (!confirm("¿Reiniciar los 120 tickets y poner las monedas de todas las casas en 0?")) return;
+    tickets = JSON.parse(JSON.stringify(INITIAL_TICKETS));
+    saveData(); updateScoreboard(); renderTeacherTable();
+  });
+
+  const boardEl = document.getElementById("board");
+  boardEl.addEventListener("pointerleave", () => { hoverCell = null; updatePreview(); });
+  boardEl.addEventListener("contextmenu", e => {
+    e.preventDefault();
+    pieceRot = (pieceRot + 1) % 4;
+    renderTray();
+    updatePreview();
+  });
+  window.addEventListener("keydown", e => {
+    if (document.getElementById("view-game").classList.contains("hidden")) return;
+    const k = e.key.toLowerCase();
+    if (k === "r") { pieceRot = (pieceRot + 1) % 4; renderTray(); updatePreview(); }
+    else if (k === "e" || k === "f") { pieceFlip = !pieceFlip; renderTray(); updatePreview(); }
+    else if (k === "z" && placedOrder.length > 0) { removePiece(placedOrder[placedOrder.length - 1]); }
+  });
+  loadData(); updateScoreboard(); showView("login");
+})();
+</script>
+</body>
+</html>
