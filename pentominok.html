@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Pentominó Kiosco · Reto Canguro (120 Tickets)</title>
+<title>Pentominó Kiosco · Reto por Casas</title>
 <style>
   :root {
     --bg: #0b1120;
@@ -221,44 +221,46 @@
     <div class="house-card KODIAK">
       <div class="house-name">KODIAK</div>
       <div class="house-coins" id="coins-KODIAK">0</div>
-      <div class="house-meta">🪙 Monedas · <span id="used-KODIAK">0</span>/30 tickets</div>
+      <div class="house-meta">🪙 Monedas de matemáticas</div>
     </div>
     <div class="house-card GRIZZLIE">
       <div class="house-name">GRIZZLIE</div>
       <div class="house-coins" id="coins-GRIZZLIE">0</div>
-      <div class="house-meta">🪙 Monedas · <span id="used-GRIZZLIE">0</span>/30 tickets</div>
+      <div class="house-meta">🪙 Monedas de matemáticas</div>
     </div>
     <div class="house-card POLAR">
       <div class="house-name">POLAR</div>
       <div class="house-coins" id="coins-POLAR">0</div>
-      <div class="house-meta">🪙 Monedas · <span id="used-POLAR">0</span>/30 tickets</div>
+      <div class="house-meta">🪙 Monedas de matemáticas</div>
     </div>
     <div class="house-card PARDO">
       <div class="house-name">PARDO</div>
       <div class="house-coins" id="coins-PARDO">0</div>
-      <div class="house-meta">🪙 Monedas · <span id="used-PARDO">0</span>/30 tickets</div>
+      <div class="house-meta">🪙 Monedas de matemáticas</div>
     </div>
   </section>
 
   <section id="view-login" class="panel login-panel">
-    <h1>Ingresa tu Ticket</h1>
-    <p>Cada ticket es de <strong>1 solo uso</strong> y está asignado a tu casa (30 por casa). ¡Completa la figura aleatoria que te toque (<strong>Canguro, Venado o Pato</strong>) con las 12 piezas antes de que termine el tiempo!</p>
-    <p style="margin-top:-10px; font-weight:700; color:var(--accent);">Consigue un ticket con el profesor de matemáticas de primer grado.</p>
-    <input type="text" id="ticket-input" class="ticket-input" placeholder="TICKET" maxlength="7" autocomplete="off">
-    <button id="btn-start" class="btn btn-primary">Comenzar Reto Aleatorio (3:00)</button>
+    <h1>Selecciona tu Casa</h1>
+    <p>Elige tu casa para comenzar. ¡Completa la figura con las 12 piezas antes de que termine el tiempo!</p>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px;" id="house-selector">
+      <button type="button" class="btn btn-secondary house-pick-btn" data-house="KODIAK" style="padding:18px 12px; font-size:16px; border:2px solid var(--kodiak); background:rgba(249,115,22,.12);">🟠 KODIAK</button>
+      <button type="button" class="btn btn-secondary house-pick-btn" data-house="GRIZZLIE" style="padding:18px 12px; font-size:16px; border:2px solid var(--grizzlie); background:rgba(239,68,68,.12);">🔴 GRIZZLIE</button>
+      <button type="button" class="btn btn-secondary house-pick-btn" data-house="POLAR" style="padding:18px 12px; font-size:16px; border:2px solid var(--polar); background:rgba(56,189,248,.12);">🔵 POLAR</button>
+      <button type="button" class="btn btn-secondary house-pick-btn" data-house="PARDO" style="padding:18px 12px; font-size:16px; border:2px solid var(--pardo); background:rgba(168,85,247,.12);">🟣 PARDO</button>
+    </div>
+    <button id="btn-start" class="btn btn-primary">Comenzar Reto (3:00)</button>
     <div id="login-error" class="msg-error hidden"></div>
     <ul class="rules-box">
       <li>⏱️ <strong>Tiempo límite:</strong> 3 minutos en total.</li>
-      <li>🎲 <strong>Reto:</strong> Armar una figura aleatoria (<strong>Canguro, Venado o Pato</strong> · 60 celdas, 12 piezas).</li>
+      <li>🧩 <strong>Reto:</strong> Armar la figura (60 celdas, 12 piezas).</li>
       <li>🪙 <strong>Premio:</strong> Completarlo a tiempo suma <strong>+35 monedas de matemáticas</strong> a tu casa.</li>
-      <li>⚠️ Una vez iniciado, el ticket queda registrado como usado.</li>
     </ul>
   </section>
 
   <section id="view-game" class="hidden">
     <div class="game-top">
       <div class="chip" id="chip-house">Casa: -</div>
-      <div class="chip" id="chip-ticket">Ticket: -</div>
       <div class="chip" id="chip-board">Reto: CANGURO (60 celdas)</div>
       <div class="chip" id="chip-progress">Piezas: 0/12</div>
     </div>
@@ -317,7 +319,7 @@
 <div id="modal-teacher" class="modal-backdrop hidden">
   <div class="modal wide">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-      <h2 style="margin:0;">Panel Docente · Tickets (120)</h2>
+      <h2 style="margin:0;">Panel Docente · Intentos por Casa (máx. 30 c/u)</h2>
       <button id="btn-teacher-close" class="btn btn-secondary" style="padding:8px 14px;">Cerrar</button>
     </div>
     <div class="filter-bar">
@@ -329,9 +331,9 @@
         <option value="PARDO">Pardo (30)</option>
       </select>
       <select id="filter-status">
-        <option value="ALL">Todos los estados</option>
-        <option value="DISPONIBLE">Disponibles</option>
-        <option value="USADO">Usados</option>
+        <option value="ALL">Todos los resultados</option>
+        <option value="WIN">Ganadores</option>
+        <option value="LOSE">No completados</option>
       </select>
       <button id="btn-export-csv" class="btn btn-success">Exportar CSV</button>
       <button id="btn-reset-all" class="btn btn-danger">Reiniciar Kiosco</button>
@@ -340,7 +342,7 @@
       <table>
         <thead>
           <tr>
-            <th>#</th><th>Ticket</th><th>Casa</th><th>Estado</th><th>Piezas</th><th>Tiempo</th><th>Monedas</th><th>Acción</th>
+            <th>#</th><th>Casa</th><th>Fecha</th><th>Resultado</th><th>Piezas</th><th>Tiempo</th><th>Monedas</th><th>Acción</th>
           </tr>
         </thead>
         <tbody id="teacher-tbody"></tbody>
@@ -351,8 +353,9 @@
 
 <script>
 (function() {
-  const INITIAL_TICKETS = {"KD-HWGQ": {"code": "KD-HWGQ", "house": "KODIAK", "num": 1, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-496R": {"code": "KD-496R", "house": "KODIAK", "num": 2, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-AFHU": {"code": "KD-AFHU", "house": "KODIAK", "num": 3, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-G6A9": {"code": "KD-G6A9", "house": "KODIAK", "num": 4, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-WP3S": {"code": "KD-WP3S", "house": "KODIAK", "num": 5, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-YY2E": {"code": "KD-YY2E", "house": "KODIAK", "num": 6, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-XFUU": {"code": "KD-XFUU", "house": "KODIAK", "num": 7, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-7KVB": {"code": "KD-7KVB", "house": "KODIAK", "num": 8, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-ZZ75": {"code": "KD-ZZ75", "house": "KODIAK", "num": 9, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-F39H": {"code": "KD-F39H", "house": "KODIAK", "num": 10, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-593S": {"code": "KD-593S", "house": "KODIAK", "num": 11, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-48BQ": {"code": "KD-48BQ", "house": "KODIAK", "num": 12, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-JDG5": {"code": "KD-JDG5", "house": "KODIAK", "num": 13, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-8K8Q": {"code": "KD-8K8Q", "house": "KODIAK", "num": 14, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-H78S": {"code": "KD-H78S", "house": "KODIAK", "num": 15, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-3V83": {"code": "KD-3V83", "house": "KODIAK", "num": 16, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-5NUT": {"code": "KD-5NUT", "house": "KODIAK", "num": 17, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-ACK7": {"code": "KD-ACK7", "house": "KODIAK", "num": 18, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-9ZNS": {"code": "KD-9ZNS", "house": "KODIAK", "num": 19, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-9795": {"code": "KD-9795", "house": "KODIAK", "num": 20, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-CUW7": {"code": "GZ-CUW7", "house": "GRIZZLIE", "num": 1, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-G6S6": {"code": "GZ-G6S6", "house": "GRIZZLIE", "num": 2, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-M58E": {"code": "GZ-M58E", "house": "GRIZZLIE", "num": 3, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-T9ZG": {"code": "GZ-T9ZG", "house": "GRIZZLIE", "num": 4, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-N4K6": {"code": "GZ-N4K6", "house": "GRIZZLIE", "num": 5, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-AFA6": {"code": "GZ-AFA6", "house": "GRIZZLIE", "num": 6, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-FNRH": {"code": "GZ-FNRH", "house": "GRIZZLIE", "num": 7, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-CTYK": {"code": "GZ-CTYK", "house": "GRIZZLIE", "num": 8, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-AW9J": {"code": "GZ-AW9J", "house": "GRIZZLIE", "num": 9, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-Q8JU": {"code": "GZ-Q8JU", "house": "GRIZZLIE", "num": 10, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-F4LJ": {"code": "GZ-F4LJ", "house": "GRIZZLIE", "num": 11, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-V42K": {"code": "GZ-V42K", "house": "GRIZZLIE", "num": 12, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-N2AG": {"code": "GZ-N2AG", "house": "GRIZZLIE", "num": 13, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-2EDY": {"code": "GZ-2EDY", "house": "GRIZZLIE", "num": 14, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-YBB8": {"code": "GZ-YBB8", "house": "GRIZZLIE", "num": 15, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-WV6W": {"code": "GZ-WV6W", "house": "GRIZZLIE", "num": 16, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-H97L": {"code": "GZ-H97L", "house": "GRIZZLIE", "num": 17, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-KP5X": {"code": "GZ-KP5X", "house": "GRIZZLIE", "num": 18, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-7QE3": {"code": "GZ-7QE3", "house": "GRIZZLIE", "num": 19, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-CNMC": {"code": "GZ-CNMC", "house": "GRIZZLIE", "num": 20, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-D6N8": {"code": "PL-D6N8", "house": "POLAR", "num": 1, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-BJPJ": {"code": "PL-BJPJ", "house": "POLAR", "num": 2, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-LM2T": {"code": "PL-LM2T", "house": "POLAR", "num": 3, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-54F2": {"code": "PL-54F2", "house": "POLAR", "num": 4, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-VMYM": {"code": "PL-VMYM", "house": "POLAR", "num": 5, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-S794": {"code": "PL-S794", "house": "POLAR", "num": 6, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-U7MW": {"code": "PL-U7MW", "house": "POLAR", "num": 7, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-86HT": {"code": "PL-86HT", "house": "POLAR", "num": 8, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-GPQA": {"code": "PL-GPQA", "house": "POLAR", "num": 9, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-F7X4": {"code": "PL-F7X4", "house": "POLAR", "num": 10, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-MBYL": {"code": "PL-MBYL", "house": "POLAR", "num": 11, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-YPHT": {"code": "PL-YPHT", "house": "POLAR", "num": 12, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-PUTJ": {"code": "PL-PUTJ", "house": "POLAR", "num": 13, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-GSG5": {"code": "PL-GSG5", "house": "POLAR", "num": 14, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-LGDY": {"code": "PL-LGDY", "house": "POLAR", "num": 15, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-MGWT": {"code": "PL-MGWT", "house": "POLAR", "num": 16, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-EUWL": {"code": "PL-EUWL", "house": "POLAR", "num": 17, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-SSEA": {"code": "PL-SSEA", "house": "POLAR", "num": 18, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-4S4A": {"code": "PL-4S4A", "house": "POLAR", "num": 19, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-DGRB": {"code": "PL-DGRB", "house": "POLAR", "num": 20, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-VHGY": {"code": "PD-VHGY", "house": "PARDO", "num": 1, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-W7C3": {"code": "PD-W7C3", "house": "PARDO", "num": 2, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-WP75": {"code": "PD-WP75", "house": "PARDO", "num": 3, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-HZS2": {"code": "PD-HZS2", "house": "PARDO", "num": 4, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-UYD5": {"code": "PD-UYD5", "house": "PARDO", "num": 5, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-BUXU": {"code": "PD-BUXU", "house": "PARDO", "num": 6, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-HV4W": {"code": "PD-HV4W", "house": "PARDO", "num": 7, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-BXND": {"code": "PD-BXND", "house": "PARDO", "num": 8, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-HLHH": {"code": "PD-HLHH", "house": "PARDO", "num": 9, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-CJYV": {"code": "PD-CJYV", "house": "PARDO", "num": 10, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-B5JY": {"code": "PD-B5JY", "house": "PARDO", "num": 11, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-422R": {"code": "PD-422R", "house": "PARDO", "num": 12, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-4QJM": {"code": "PD-4QJM", "house": "PARDO", "num": 13, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-B3SK": {"code": "PD-B3SK", "house": "PARDO", "num": 14, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-QBBT": {"code": "PD-QBBT", "house": "PARDO", "num": 15, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-84SW": {"code": "PD-84SW", "house": "PARDO", "num": 16, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-JFMC": {"code": "PD-JFMC", "house": "PARDO", "num": 17, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-SXWD": {"code": "PD-SXWD", "house": "PARDO", "num": 18, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-AR8D": {"code": "PD-AR8D", "house": "PARDO", "num": 19, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-QK3Z": {"code": "PD-QK3Z", "house": "PARDO", "num": 20, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-CUW7": {"code": "KD-CUW7", "house": "KODIAK", "num": 21, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-G6S6": {"code": "KD-G6S6", "house": "KODIAK", "num": 22, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-M58E": {"code": "KD-M58E", "house": "KODIAK", "num": 23, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-T9ZG": {"code": "KD-T9ZG", "house": "KODIAK", "num": 24, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-N4K6": {"code": "KD-N4K6", "house": "KODIAK", "num": 25, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-AFA6": {"code": "KD-AFA6", "house": "KODIAK", "num": 26, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-FNRH": {"code": "KD-FNRH", "house": "KODIAK", "num": 27, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-CTYK": {"code": "KD-CTYK", "house": "KODIAK", "num": 28, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-AW9J": {"code": "KD-AW9J", "house": "KODIAK", "num": 29, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "KD-Q8JU": {"code": "KD-Q8JU", "house": "KODIAK", "num": 30, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-D6N8": {"code": "GZ-D6N8", "house": "GRIZZLIE", "num": 21, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-BJPJ": {"code": "GZ-BJPJ", "house": "GRIZZLIE", "num": 22, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-LM2T": {"code": "GZ-LM2T", "house": "GRIZZLIE", "num": 23, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-54F2": {"code": "GZ-54F2", "house": "GRIZZLIE", "num": 24, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-VMYM": {"code": "GZ-VMYM", "house": "GRIZZLIE", "num": 25, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-S794": {"code": "GZ-S794", "house": "GRIZZLIE", "num": 26, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-U7MW": {"code": "GZ-U7MW", "house": "GRIZZLIE", "num": 27, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-86HT": {"code": "GZ-86HT", "house": "GRIZZLIE", "num": 28, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-GPQA": {"code": "GZ-GPQA", "house": "GRIZZLIE", "num": 29, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "GZ-F7X4": {"code": "GZ-F7X4", "house": "GRIZZLIE", "num": 30, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-VHGY": {"code": "PL-VHGY", "house": "POLAR", "num": 21, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-W7C3": {"code": "PL-W7C3", "house": "POLAR", "num": 22, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-WP75": {"code": "PL-WP75", "house": "POLAR", "num": 23, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-HZS2": {"code": "PL-HZS2", "house": "POLAR", "num": 24, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-UYD5": {"code": "PL-UYD5", "house": "POLAR", "num": 25, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-BUXU": {"code": "PL-BUXU", "house": "POLAR", "num": 26, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-HV4W": {"code": "PL-HV4W", "house": "POLAR", "num": 27, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-BXND": {"code": "PL-BXND", "house": "POLAR", "num": 28, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-HLHH": {"code": "PL-HLHH", "house": "POLAR", "num": 29, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PL-CJYV": {"code": "PL-CJYV", "house": "POLAR", "num": 30, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-QTXN": {"code": "PD-QTXN", "house": "PARDO", "num": 21, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-ZY77": {"code": "PD-ZY77", "house": "PARDO", "num": 22, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-8VNL": {"code": "PD-8VNL", "house": "PARDO", "num": 23, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-4K9A": {"code": "PD-4K9A", "house": "PARDO", "num": 24, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-Y4CM": {"code": "PD-Y4CM", "house": "PARDO", "num": 25, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-FVZS": {"code": "PD-FVZS", "house": "PARDO", "num": 26, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-JGBP": {"code": "PD-JGBP", "house": "PARDO", "num": 27, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-VC32": {"code": "PD-VC32", "house": "PARDO", "num": 28, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-LGFK": {"code": "PD-LGFK", "house": "PARDO", "num": 29, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}, "PD-2XSV": {"code": "PD-2XSV", "house": "PARDO", "num": 30, "status": "DISPONIBLE", "usedAt": null, "timeSec": null, "completed": 0, "won": false, "coins": 0}};
-  const STORAGE_KEY = "pentomino_kiosco_canguro_120_v5";
+  const MAX_ATTEMPTS_PER_HOUSE = 30;
+  const HOUSES = ["KODIAK","GRIZZLIE","POLAR","PARDO"];
+  const STORAGE_KEY = "pentomino_kiosco_casas_v13";
   const TEACHER_PIN = "2026";
   const TIME_LIMIT_SEC = 180;
   const REWARD_COINS = 35;
@@ -419,8 +422,9 @@
     if (bt) bt.textContent = "Tablero " + b.name + " (" + b.w + "×" + b.h + " · 12 piezas)";
   }
 
-  let tickets = {};
-  let currentTicket = null;
+  let attempts = [];
+  let currentAttempt = null;
+  let selectedHouse = null;
   let placedPieces = {};
   let placedOrder = [];
   let selectedPiece = "F";
@@ -434,12 +438,12 @@
   function loadData() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) tickets = JSON.parse(raw);
-      else { tickets = JSON.parse(JSON.stringify(INITIAL_TICKETS)); saveData(); }
-    } catch (e) { tickets = JSON.parse(JSON.stringify(INITIAL_TICKETS)); }
+      if (raw) attempts = JSON.parse(raw);
+      else { attempts = []; saveData(); }
+    } catch (e) { attempts = []; }
   }
   function saveData() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tickets)); } catch (e) {}
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(attempts)); } catch (e) {}
   }
   function normCells(cells) {
     let minX = Math.min(...cells.map(c => c[0]));
@@ -457,10 +461,9 @@
     return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
   }
   function updateScoreboard() {
-    ["KODIAK","GRIZZLIE","POLAR","PARDO"].forEach(h => {
-      const list = Object.values(tickets).filter(t => t.house === h);
-      document.getElementById("coins-" + h).textContent = list.reduce((sum, t) => sum + (t.coins || 0), 0);
-      document.getElementById("used-" + h).textContent = list.filter(t => t.status !== "DISPONIBLE").length;
+    HOUSES.forEach(h => {
+      const list = attempts.filter(a => a.house === h);
+      document.getElementById("coins-" + h).textContent = list.reduce((sum, a) => sum + (a.coins || 0), 0);
     });
   }
   function showView(name) {
@@ -472,31 +475,37 @@
   }
   function startChallenge() {
     const err = document.getElementById("login-error");
-    const code = (document.getElementById("ticket-input").value || "").trim().toUpperCase();
     err.classList.add("hidden");
-    if (!code || !tickets[code]) {
-      err.textContent = "Ticket no válido. Verifica tu código e inténtalo de nuevo.";
+    if (!selectedHouse) {
+      err.textContent = "Por favor selecciona tu casa antes de iniciar.";
       err.classList.remove("hidden"); return;
     }
-    if (tickets[code].status !== "DISPONIBLE") {
-      err.textContent = "Este ticket ya fue utilizado (" + tickets[code].house + ").";
+    const houseAttempts = attempts.filter(a => a.house === selectedHouse).length;
+    if (houseAttempts >= MAX_ATTEMPTS_PER_HOUSE) {
+      err.textContent = "tu casa ya agotó el numero de intentos";
       err.classList.remove("hidden"); return;
     }
-    currentTicket = tickets[code];
-    currentTicket.status = "USADO";
-    currentTicket.usedAt = new Date().toLocaleString("es-MX");
-    currentTicket.completed = 0;
-    currentTicket.won = false;
-    currentTicket.coins = 0;
+    currentAttempt = {
+      id: "A" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+      house: selectedHouse,
+      num: houseAttempts + 1,
+      usedAt: new Date().toLocaleString("es-MX"),
+      timeSec: null,
+      completed: 0,
+      won: false,
+      coins: 0,
+      board: ""
+    };
+    attempts.push(currentAttempt);
     saveData(); updateScoreboard();
 
     placedPieces = {}; placedOrder = [];
     selectedPiece = PIECE_IDS[0]; pieceRot = 0; pieceFlip = false; hoverCell = null;
     remainingSec = TIME_LIMIT_SEC; startTimeMs = Date.now();
-    document.getElementById("chip-house").textContent = "Casa: " + currentTicket.house;
-    document.getElementById("chip-ticket").textContent = "Ticket: " + currentTicket.code;
+    document.getElementById("chip-house").textContent = "Casa: " + currentAttempt.house;
     const boardKeys = Object.keys(BOARDS);
     const randomKey = boardKeys[Math.floor(Math.random() * boardKeys.length)];
+    currentAttempt.board = BOARDS[randomKey].name;
     setBoard(randomKey);
     updateProgressChip(); renderBoard(); renderTray(); showView("game"); startTimer();
   }
@@ -638,7 +647,7 @@
     const cells = snap.cells;
     placedPieces[selectedPiece] = cells;
     placedOrder.push(selectedPiece);
-    currentTicket.completed = Object.keys(placedPieces).length;
+    if (currentAttempt) currentAttempt.completed = Object.keys(placedPieces).length;
     saveData();
     selectedPiece = PIECE_IDS.find(p => !placedPieces[p]) || null;
     updateProgressChip(); renderTray(); renderBoard();
@@ -649,22 +658,24 @@
     delete placedPieces[pid];
     placedOrder = placedOrder.filter(p => p !== pid);
     selectedPiece = pid;
-    currentTicket.completed = Object.keys(placedPieces).length;
+    if (currentAttempt) currentAttempt.completed = Object.keys(placedPieces).length;
     saveData(); updateProgressChip(); renderTray(); renderBoard();
   }
   function finishGame(won) {
     stopTimer();
     const elapsedSec = Math.min(TIME_LIMIT_SEC, Math.floor((Date.now() - startTimeMs) / 1000));
-    currentTicket.timeSec = elapsedSec;
-    currentTicket.won = won;
-    currentTicket.coins = won ? REWARD_COINS : 0;
-    currentTicket.completed = Object.keys(placedPieces).length;
+    if (currentAttempt) {
+      currentAttempt.timeSec = elapsedSec;
+      currentAttempt.won = won;
+      currentAttempt.coins = won ? REWARD_COINS : 0;
+      currentAttempt.completed = Object.keys(placedPieces).length;
+    }
     saveData(); updateScoreboard();
     document.getElementById("res-emoji").textContent = won ? "🏆" : "⏱️";
     document.getElementById("res-title").textContent = won ? "¡" + BOARDS[activeBoardKey].name + " Completado!" : "¡Tiempo Agotado!";
     document.getElementById("res-desc").textContent = won
-      ? "Ticket " + currentTicket.code + " sumó +" + REWARD_COINS + " monedas de matemáticas para " + currentTicket.house + "."
-      : "Ticket " + currentTicket.code + " colocó " + currentTicket.completed + "/12 piezas.";
+      ? "Tu casa " + (currentAttempt ? currentAttempt.house : "") + " sumó +" + REWARD_COINS + " monedas de matemáticas."
+      : "Tu casa " + (currentAttempt ? currentAttempt.house : "") + " colocó " + (currentAttempt ? currentAttempt.completed : 0) + "/12 piezas.";
     document.getElementById("res-coins").textContent = won ? "+" + REWARD_COINS : "0";
     document.getElementById("res-time").textContent = formatTime(elapsedSec);
     showView("result");
@@ -672,17 +683,35 @@
 
 
   document.getElementById("btn-start").addEventListener("click", startChallenge);
-  document.getElementById("ticket-input").addEventListener("keydown", e => { if (e.key === "Enter") startChallenge(); });
+  document.querySelectorAll(".house-pick-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      selectedHouse = btn.getAttribute("data-house");
+      document.getElementById("login-error").classList.add("hidden");
+      document.querySelectorAll(".house-pick-btn").forEach(b => {
+        b.style.opacity = b === btn ? "1" : "0.55";
+        b.style.transform = b === btn ? "scale(1.03)" : "scale(1)";
+        b.style.boxShadow = b === btn ? "0 0 0 2px #fff" : "none";
+      });
+    });
+  });
   document.getElementById("btn-rotate").addEventListener("click", () => { pieceRot = (pieceRot + 1) % 4; renderTray(); renderBoard(); });
   document.getElementById("btn-flip").addEventListener("click", () => { pieceFlip = !pieceFlip; renderTray(); renderBoard(); });
   document.getElementById("btn-remove").addEventListener("click", () => { if (placedOrder.length > 0) removePiece(placedOrder[placedOrder.length - 1]); });
   document.getElementById("btn-clear").addEventListener("click", () => {
     placedPieces = {}; placedOrder = []; selectedPiece = PIECE_IDS[0];
-    if (currentTicket) { currentTicket.completed = 0; saveData(); }
+    if (currentAttempt) { currentAttempt.completed = 0; saveData(); }
     updateProgressChip(); renderTray(); renderBoard();
   });
   document.getElementById("btn-back-kiosk").addEventListener("click", () => {
-    currentTicket = null; document.getElementById("ticket-input").value = ""; showView("login");
+    currentAttempt = null;
+    selectedHouse = null;
+    document.querySelectorAll(".house-pick-btn").forEach(b => {
+      b.style.opacity = "1";
+      b.style.transform = "scale(1)";
+      b.style.boxShadow = "none";
+    });
+    document.getElementById("login-error").classList.add("hidden");
+    showView("login");
   });
 
   const logoEl = document.getElementById("game-logo");
@@ -726,41 +755,50 @@
     const fS = document.getElementById("filter-status").value;
     const tbody = document.getElementById("teacher-tbody");
     tbody.innerHTML = "";
-    const list = Object.values(tickets).filter(t => (fH === "ALL" || t.house === fH) && (fS === "ALL" || t.status === fS));
+    const list = attempts.filter(a => {
+      const okH = fH === "ALL" || a.house === fH;
+      const okS = fS === "ALL" || (fS === "WIN" && a.won) || (fS === "LOSE" && !a.won);
+      return okH && okS;
+    });
     list.sort((a, b) => a.house.localeCompare(b.house) || a.num - b.num);
-    list.forEach(t => {
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--muted); padding:20px;">Aún no hay registros.</td></tr>';
+      return;
+    }
+    list.forEach(a => {
       const tr = document.createElement("tr");
-      const bCls = t.status === "DISPONIBLE" ? "DISP" : (t.won ? "WIN" : "LOSE");
-      const bTxt = t.status === "DISPONIBLE" ? "DISPONIBLE" : (t.won ? "GANADOR" : "USADO");
-      tr.innerHTML = `<td>${t.num}</td><td><strong>${t.code}</strong></td><td>${t.house}</td>
-        <td><span class="badge ${bCls}">${bTxt}</span></td><td>${t.completed || 0}/12</td>
-        <td>${t.timeSec !== null ? formatTime(t.timeSec) : "-"}</td><td>${t.coins || 0}</td>
-        <td><button class="btn btn-secondary" style="padding:4px 8px; font-size:11px;" data-reset="${t.code}">Restablecer</button></td>`;
+      const bCls = a.won ? "WIN" : "LOSE";
+      const bTxt = a.won ? "GANADOR" : "NO COMPLETADO";
+      tr.innerHTML = `<td>${a.num}/${MAX_ATTEMPTS_PER_HOUSE}</td><td><strong>${a.house}</strong></td><td>${a.usedAt || "-"}</td>
+        <td><span class="badge ${bCls}">${bTxt}</span></td><td>${a.completed || 0}/12</td>
+        <td>${a.timeSec !== null ? formatTime(a.timeSec) : "-"}</td><td>${a.coins || 0}</td>
+        <td><button class="btn btn-secondary" style="padding:4px 8px; font-size:11px;" data-del="${a.id}">Eliminar</button></td>`;
       tbody.appendChild(tr);
     });
-    tbody.querySelectorAll("[data-reset]").forEach(btn => {
+    tbody.querySelectorAll("[data-del]").forEach(btn => {
       btn.addEventListener("click", () => {
-        const c = btn.getAttribute("data-reset");
-        if (tickets[c]) {
-          Object.assign(tickets[c], { status: "DISPONIBLE", usedAt: null, timeSec: null, completed: 0, won: false, coins: 0 });
-          saveData(); updateScoreboard(); renderTeacherTable();
-        }
+        const id = btn.getAttribute("data-del");
+        attempts = attempts.filter(a => a.id !== id);
+        HOUSES.forEach(h => {
+          attempts.filter(a => a.house === h).forEach((a, i) => { a.num = i + 1; });
+        });
+        saveData(); updateScoreboard(); renderTeacherTable();
       });
     });
   }
   document.getElementById("filter-house").addEventListener("change", renderTeacherTable);
   document.getElementById("filter-status").addEventListener("change", renderTeacherTable);
   document.getElementById("btn-export-csv").addEventListener("click", () => {
-    const rows = [["Ticket","Casa","Numero","Estado","Piezas","TiempoSec","Monedas","Fecha"]];
-    Object.values(tickets).forEach(t => rows.push([t.code, t.house, t.num, t.status, t.completed || 0, t.timeSec ?? "", t.coins || 0, t.usedAt || ""]));
+    const rows = [["Casa","Intento","Tablero","Resultado","Piezas","TiempoSec","Monedas","Fecha"]];
+    attempts.forEach(a => rows.push([a.house, a.num, a.board || "", a.won ? "GANADOR" : "NO COMPLETADO", a.completed || 0, a.timeSec ?? "", a.coins || 0, a.usedAt || ""]));
     const csv = rows.map(r => r.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = "tickets_canguro_120_kiosco.csv"; a.click(); URL.revokeObjectURL(url);
+    const a = document.createElement("a"); a.href = url; a.download = "registros_pentomino_casas.csv"; a.click(); URL.revokeObjectURL(url);
   });
   document.getElementById("btn-reset-all").addEventListener("click", () => {
-    if (!confirm("¿Reiniciar los 120 tickets y poner las monedas de todas las casas en 0?")) return;
-    tickets = JSON.parse(JSON.stringify(INITIAL_TICKETS));
+    if (!confirm("¿Eliminar todos los registros y poner las monedas de todas las casas en 0?")) return;
+    attempts = [];
     saveData(); updateScoreboard(); renderTeacherTable();
   });
 
